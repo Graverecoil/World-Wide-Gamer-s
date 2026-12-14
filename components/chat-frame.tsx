@@ -1,0 +1,174 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import { roomBySlug, ROOMS } from "@/lib/constants";
+import { canModerate, canStaffChat, hasFullAccess } from "@/lib/types";
+import { timeAgo } from "@/lib/format";
+import { useForum } from "@/components/forum-provider";
+import { Nameplate } from "@/components/ui";
+
+export function ChatFrame({ active }: { active?: string }) {
+  const { user, messages, act, refresh } = useForum();
+  const room = active ? roomBySlug(active) : null;
+  const [body, setBody] = useState("");
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  const [codOpen, setCodOpen] = useState<boolean | null>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const stick = useRef(true);
+  const staffLocked = !!room?.staffOnly && !canStaffChat(user);
+  const ownersLocked = !!room?.ownersOnly && !hasFullAccess(user?.role);
+  const locked = staffLocked || ownersLocked;
+  const visible = room && !locked ? messages.filter((message) => message.room === room.slug).sort((a, b) => a.createdAt - b.createdAt) : [];
+
+  useEffect(() => {
+    if (!room || locked) return;
+    const timer = window.setInterval(() => {
+      void refresh();
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [room, locked, refresh]);
+
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || !stick.current) return;
+    el.scrollTop = el.scrollHeight;
+  }, [visible.length, active]);
+
+  if (!user) return null;
+
+  const codRooms = ROOMS.filter((item) => item.group === "cod");
+  const codHere = codRooms.some((item) => item.slug === active);
+  const showCod = codOpen === null ? codHere : codOpen;
+  const roomLink = (item: (typeof ROOMS)[number]) => {
+    const staffClosed = item.staffOnly && !canStaffChat(user);
+    const ownersClosed = item.ownersOnly && !hasFullAccess(user.role);
+    const streamerRoom = item.slug === "streamers";
+    return (
+      <Link key={item.slug} href={`/chat/${item.slug}`} className={item.slug === active ? "room-link active" : "room-link"}>
+        <strong>{item.name}</strong>
+        <small>{ownersClosed ? "Owners" : staffClosed ? "Tagged staff" : streamerRoom && !hasFullAccess(user.role) ? "Streamer tag" : "Text"}</small>
+      </Link>
+    );
+  };
+
+  return (
+    <div className="chat-layout">
+      <aside className="room-list panel">
+        <p className="nav-label">Text only</p>
+        {ROOMS.filter((item) => item.slug === "general" || item.slug === "lfg").map(roomLink)}
+        <button
+          type="button"
+          className={codHere ? "room-link nav-parent active" : "room-link nav-parent"}
+          aria-expanded={showCod}
+          onClick={() => setCodOpen((value) => (value === null ? !codHere : !value))}
+        >
+          <strong>Call of Duty</strong>
+          <small>{showCod ? "Hide text rooms" : "Warzone, Rebirth, Multiplayer, BO7"}</small>
+        </button>
+        {showCod ? <div className="nav-drop">{codRooms.map(roomLink)}</div> : null}
+        {ROOMS.filter((item) => item.group !== "cod" && item.slug !== "general" && item.slug !== "lfg").map(roomLink)}
+      </aside>
+      <section className="chat-main panel">
+        {!room ? (
+          <div className="panel-pad">
+            <p className="kicker">Text only</p>
+            <h1>{active ? "That room is not on the map" : "Pick a room"}</h1>
+            <p className="lede">Chat rooms are typed messages. Call of Duty opens into Warzone, Rebirth, Multiplayer, and BO7. There is no microphone in here.</p>
+          </div>
+        ) : locked ? (
+          <div className="panel-pad lock-panel">
+            <p className="kicker">{ownersLocked ? "Owners only" : "Staff only"}</p>
+            <h1>{room.name}</h1>
+            <p>
+              {ownersLocked
+                ? "Owners chat is for owners, co-owners, and the site creator. The conversation stays inside."
+                : "Staff chat is open to every tag except members. A member tag on its own stays outside."}
+            </p>
+            <Link href="/rules" className="text-link">
+              Read the staff rule
+            </Link>
+          </div>
+        ) : (
+          <>
+            <header className="chat-head">
+              <div>
+                <p className="kicker">Text only</p>
+                <h1>{room.name}</h1>
+                <p className="muted">{room.blurb}</p>
+              </div>
+              <span className="pill">{new Set(visible.map((message) => message.authorId)).size} in the room</span>
+            </header>
+            <div
+              className="messages"
+              ref={scroller}
+              onScroll={() => {
+                const el = scroller.current;
+                if (!el) return;
+                stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+              }}
+            >
+              {visible.length === 0 ? <p className="muted empty-copy">The room is quiet. Say what you are playing.</p> : null}
+              {visible.map((message) => (
+                <article key={message.id} className="bubble">
+                  <div className="spread">
+                    <Nameplate id={message.authorId} />
+                    <span className="muted">{timeAgo(message.createdAt)}</span>
+                  </div>
+                  <p className="post-body">{message.body}</p>
+                  {message.authorId === user.id || canModerate(user.role) ? (
+                    <button
+                      type="button"
+                      className="btn btn-danger btn-small"
+                      onClick={async () => {
+                        if (!window.confirm("Remove this message?")) return;
+                        await act("deleteMessage", { id: message.id });
+                      }}
+                    >
+                      Remove
+                    </button>
+                  ) : null}
+                </article>
+              ))}
+            </div>
+            {room.slug === "streamers" && !user.streamer && !hasFullAccess(user.role) ? (
+              <p className="composer-bar muted">The streamer tag is required to post in this room. You can still read it. Staff give that tag from Staff ops.</p>
+            ) : (
+            <form
+              className="composer-bar"
+              onSubmit={async (event) => {
+                event.preventDefault();
+                setError("");
+                setPending(true);
+                try {
+                  await act("sendMessage", { room: room.slug, body });
+                  setBody("");
+                  stick.current = true;
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : "Could not send");
+                } finally {
+                  setPending(false);
+                }
+              }}
+            >
+              <input
+                className="input"
+                value={body}
+                maxLength={400}
+                placeholder={`Message ${room.name}`}
+                onChange={(event) => setBody(event.target.value)}
+                aria-label="Message"
+              />
+              <button className="btn btn-primary" type="submit" disabled={pending || !body.trim()}>
+                Send
+              </button>
+              {error ? <p className="alert full-row">{error}</p> : null}
+            </form>
+            )}
+          </>
+        )}
+      </section>
+    </div>
+  );
+}
