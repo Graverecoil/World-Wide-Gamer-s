@@ -14,7 +14,7 @@ function asDoc(value: unknown): Partial<DB> {
 }
 
 export function databaseUrl() {
-  return process.env.DATABASE_URL || process.env.NETLIFY_DB_URL || "";
+  return process.env.DATABASE_URL || "";
 }
 
 export function usesPostgres() {
