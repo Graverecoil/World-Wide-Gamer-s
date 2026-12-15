@@ -1,4 +1,4 @@
-import { getDatabase } from "@netlify/database";
+import { Pool, type PoolClient } from "pg";
 import type { DB } from "@/lib/types";
 
 function asDoc(value: unknown): Partial<DB> {
@@ -13,16 +13,46 @@ function asDoc(value: unknown): Partial<DB> {
   return value && typeof value === "object" ? (value as Partial<DB>) : {};
 }
 
-type PoolClient = {
-  query: (text: string, values?: unknown[]) => Promise<{ rows: Array<Record<string, unknown>> }>;
-  release: () => void;
-};
-
-export function usesPostgres() {
-  return process.env.NETLIFY === "true" || Boolean(process.env.NETLIFY_DB_URL);
+export function databaseUrl() {
+  return process.env.DATABASE_URL || process.env.NETLIFY_DB_URL || "";
 }
 
+export function usesPostgres() {
+  return Boolean(databaseUrl());
+}
+
+let pool: Pool | null = null;
 let schemaReady: Promise<void> | null = null;
+
+function sslFor(url: string) {
+  try {
+    const mode = new URL(url).searchParams.get("sslmode");
+    if (mode === "require" || mode === "prefer" || mode === "verify-ca" || mode === "verify-full") {
+      return { rejectUnauthorized: mode === "verify-ca" || mode === "verify-full" };
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+function getPool() {
+  const connectionString = databaseUrl();
+  if (!connectionString) throw new Error("DATABASE_URL is not set.");
+  if (!pool) {
+    pool = new Pool({
+      connectionString,
+      max: 4,
+      idleTimeoutMillis: 10_000,
+      connectionTimeoutMillis: 5_000,
+      ssl: sslFor(connectionString),
+    });
+    pool.on("error", (error) => {
+      console.error("Postgres connection dropped.", error);
+    });
+  }
+  return pool;
+}
 
 async function ensureSchema(client: PoolClient) {
   await client.query(`
@@ -49,7 +79,7 @@ async function ensureSchema(client: PoolClient) {
 }
 
 async function connect() {
-  const client = await (getDatabase().pool.connect() as Promise<PoolClient>);
+  const client = await getPool().connect();
   try {
     if (!schemaReady) {
       schemaReady = ensureSchema(client).catch((error) => {
@@ -72,7 +102,7 @@ export async function withForumLock<T>(
   try {
     await client.query("BEGIN");
     const { rows } = await client.query("SELECT doc, recovery_marker FROM forum_state WHERE id = 1 FOR UPDATE");
-    const row = rows[0];
+    const row = rows[0] as { doc?: unknown; recovery_marker?: unknown } | undefined;
     const doc = asDoc(row?.doc);
     const marker = typeof row?.recovery_marker === "string" ? row.recovery_marker : "";
     const outcome = await fn({ doc, marker });
@@ -117,7 +147,8 @@ export async function withGuard<T>(fn: (doc: GuardDoc) => T): Promise<T> {
   try {
     await client.query("BEGIN");
     const { rows } = await client.query("SELECT doc FROM auth_guard WHERE id = 1 FOR UPDATE");
-    const doc = parseGuard(rows[0]?.doc);
+    const row = rows[0] as { doc?: unknown } | undefined;
+    const doc = parseGuard(row?.doc);
     const result = fn(doc);
     await client.query("UPDATE auth_guard SET doc = $1::jsonb WHERE id = 1", [JSON.stringify(doc)]);
     await client.query("COMMIT");

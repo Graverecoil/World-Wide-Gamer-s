@@ -126,13 +126,19 @@ export async function signupLimited() {
   return signupHits.count > SIGNUP_LIMIT;
 }
 
+function requestHost(request: Request) {
+  const forwarded = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  const host = request.headers.get("host")?.trim();
+  return (forwarded || host || new URL(request.url).host).toLowerCase();
+}
+
 export function crossSite(request: Request) {
   const site = request.headers.get("sec-fetch-site");
   if (site === "cross-site") return true;
   const origin = request.headers.get("origin");
   if (!origin) return false;
   try {
-    return new URL(origin).host !== new URL(request.url).host;
+    return new URL(origin).host.toLowerCase() !== requestHost(request);
   } catch {
     return true;
   }

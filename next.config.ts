@@ -1,9 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  output: "standalone",
   reactStrictMode: true,
   poweredByHeader: false,
-  serverExternalPackages: ["@netlify/database", "@neondatabase/serverless", "pg"],
+  serverExternalPackages: ["pg"],
   async headers() {
     return [
       {
@@ -13,6 +14,7 @@ const nextConfig: NextConfig = {
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "X-Frame-Options", value: "SAMEORIGIN" },
           { key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=()" },
+          { key: "Strict-Transport-Security", value: "max-age=31536000" },
         ],
       },
     ];
