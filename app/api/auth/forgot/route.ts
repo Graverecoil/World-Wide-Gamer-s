@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "crypto";
 import { updateDb } from "@/lib/db";
-import { crossSite } from "@/lib/guard";
+import { clientKey, crossSite, forgotLimited } from "@/lib/guard";
 import { mailConfigured, sendMail } from "@/lib/mail";
 import { publicOrigin } from "@/lib/origin";
 
@@ -12,6 +12,7 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as { email?: unknown } | null;
   const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
   if (!email) return Response.json({ error: "Enter the email on the account." }, { status: 400 });
+  if (await forgotLimited(clientKey(request))) return Response.json({ ok: true });
   if (!mailConfigured()) return Response.json({ ok: true });
 
   const token = randomBytes(32).toString("hex");
@@ -26,6 +27,16 @@ export async function POST(request: Request) {
 
   if ("email" in saved && saved.email) {
     const origin = publicOrigin(request);
+    if (!origin) {
+      await updateDb((db) => {
+        const user = db.users.find((item) => item.email === saved.email);
+        if (!user || user.resetTokenHash !== tokenHash) return { ok: true, skipWrite: true as const };
+        user.resetTokenHash = "";
+        user.resetExpires = 0;
+        return { ok: true };
+      });
+      return Response.json({ ok: true });
+    }
     let sent = false;
     try {
       sent = await sendMail(

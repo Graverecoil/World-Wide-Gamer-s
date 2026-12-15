@@ -745,7 +745,7 @@ function readRaw(): Partial<DB> | null {
 }
 
 function normalizeRole(role: string | undefined, id: string, username: string): Role {
-  if (id === "u_1aaefc5306d2" || role === "creator") return "creator";
+  if (role === "creator") return "creator";
   if (role === "owner" || role === "co-owner" || role === "admin" || role === "moderator" || role === "member") return role;
   if (role === "staff") {
     if (id === "night" || username.toLowerCase() === "nightwatch") return "owner";

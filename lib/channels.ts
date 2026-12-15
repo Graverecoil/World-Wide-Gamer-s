@@ -35,7 +35,10 @@ function fromUrl(platform: keyof StreamChannels, value: string): { value: string
     return { value: parts[0] };
   }
   if (platform === "tiktok") {
-    if (!host.endsWith("tiktok.com") || !parts[0]) return { error: "Use a tiktok.com/@name link." };
+    if (host !== "tiktok.com" && host !== "m.tiktok.com" && host !== "vm.tiktok.com" && host !== "vt.tiktok.com") {
+      return { error: "Use a tiktok.com/@name link." };
+    }
+    if (!parts[0]) return { error: "Use a tiktok.com/@name link." };
     return { value: parts[0].replace(/^@/, "") };
   }
   if (host !== "youtube.com" && host !== "m.youtube.com" && host !== "youtu.be") {

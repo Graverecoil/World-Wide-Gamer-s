@@ -2,7 +2,7 @@ import { randomBytes } from "crypto";
 import { readChannels } from "@/lib/channels";
 import { POINTS } from "@/lib/constants";
 import { hashPassword, nid, serialize, updateDb } from "@/lib/db";
-import { crossSite, signupLimited } from "@/lib/guard";
+import { clientKey, crossSite, signupLimited } from "@/lib/guard";
 import { withSession } from "@/lib/session";
 import type { User } from "@/lib/types";
 import { EMAIL, USERNAME } from "@/lib/validate";
@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   if (crossSite(request)) return Response.json({ error: "That request was refused." }, { status: 403 });
-  if (await signupLimited()) return Response.json({ error: "Too many new accounts. Try again later." }, { status: 429 });
+  if (await signupLimited(clientKey(request))) return Response.json({ error: "Too many new accounts. Try again later." }, { status: 429 });
   const body = (await request.json().catch(() => null)) as {
     username?: unknown;
     email?: unknown;

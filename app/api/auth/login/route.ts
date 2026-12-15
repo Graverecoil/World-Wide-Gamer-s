@@ -1,6 +1,6 @@
 import { randomBytes } from "crypto";
 import { DUMMY_HASH, serialize, updateDb, verifyPassword } from "@/lib/db";
-import { crossSite, loginLimited, noteLoginFailure, noteLoginSuccess } from "@/lib/guard";
+import { clientKey, crossSite, loginLimited, noteLoginFailure, noteLoginSuccess } from "@/lib/guard";
 import { sessionLive, withSession } from "@/lib/session";
 
 export const runtime = "nodejs";
@@ -11,7 +11,8 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as { username?: unknown; password?: unknown } | null;
   if (!body) return Response.json({ error: "Bad request." }, { status: 400 });
   const key = typeof body.username === "string" ? body.username.trim().toLowerCase() : "";
-  if (await loginLimited(key)) return Response.json({ error: "Too many attempts. Try again later." }, { status: 429 });
+  const ip = clientKey(request);
+  if (await loginLimited(key, ip)) return Response.json({ error: "Too many attempts. Try again later." }, { status: 429 });
 
   const result = await updateDb((db) => {
     const password = typeof body.password === "string" ? body.password : "";
@@ -32,9 +33,9 @@ export async function POST(request: Request) {
   });
 
   if ("error" in result) {
-    if (result.error === "Those details do not match a member.") await noteLoginFailure(key);
+    if (result.error === "Those details do not match a member.") await noteLoginFailure(key, ip);
     return Response.json({ error: result.error }, { status: 401 });
   }
-  await noteLoginSuccess(key);
+  await noteLoginSuccess(key, ip);
   return withSession(result.payload, result.token);
 }

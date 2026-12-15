@@ -4,8 +4,13 @@ import { usesPostgres, withGuard, type GuardDoc } from "@/lib/sql-store";
 
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_LIMIT = 8;
+const LOGIN_IP_LIMIT = 40;
 const SIGNUP_WINDOW_MS = 60 * 60 * 1000;
-const SIGNUP_LIMIT = 30;
+const SIGNUP_IP_LIMIT = 8;
+const SIGNUP_LIMIT = 80;
+const MAIL_WINDOW_MS = 15 * 60 * 1000;
+const FORGOT_LIMIT = 5;
+const RESET_LIMIT = 10;
 const guardFile = path.join(process.cwd(), "data", "auth-guard.json");
 
 type Bucket = { count: number; reset: number };
@@ -51,79 +56,140 @@ function save() {
   }
 }
 
-function limited(doc: GuardDoc, key: string) {
-  const row = doc.login.find(([name]) => name === key);
-  return !!row && row[1].reset > Date.now() && row[1].count >= LOGIN_LIMIT;
+export function clientKey(request: Request) {
+  const last = request.headers.get("x-forwarded-for")?.split(",").pop()?.trim() ?? "";
+  if (/^[0-9a-f.:]+$/i.test(last) && last.length <= 64) return last.toLowerCase();
+  return "local";
 }
 
-export async function loginLimited(name: string) {
+function pairKey(ip: string, name: string) {
+  return `login:${ip}:${name}`;
+}
+
+function over(doc: GuardDoc, key: string, limit: number, now = Date.now()) {
+  const row = doc.login.find(([name]) => name === key);
+  return !!row && row[1].reset > now && row[1].count >= limit;
+}
+
+function bump(doc: GuardDoc, key: string, windowMs: number, now: number) {
+  doc.login = doc.login.filter(([, bucket]) => bucket.reset > now);
+  const row = doc.login.find(([item]) => item === key);
+  if (!row) {
+    doc.login.push([key, { count: 1, reset: now + windowMs }]);
+    if (doc.login.length > 500) doc.login = doc.login.slice(-500);
+    return 1;
+  }
+  row[1].count += 1;
+  return row[1].count;
+}
+
+function mapOver(key: string, limit: number, now = Date.now()) {
+  const row = loginFails.get(key);
+  return !!row && row.reset > now && row.count >= limit;
+}
+
+function mapBump(key: string, windowMs: number, now: number) {
+  const row = loginFails.get(key);
+  if (fresh(row, now)) loginFails.set(key, { count: 1, reset: now + windowMs });
+  else row!.count += 1;
+  if (loginFails.size > 500) {
+    for (const [item, bucket] of loginFails) {
+      if (bucket.reset <= now) loginFails.delete(item);
+    }
+  }
+}
+
+export async function loginLimited(name: string, ip: string) {
   const key = name.trim().toLowerCase();
   if (!key) return false;
-  if (usesPostgres()) return withGuard((doc) => limited(doc, key));
+  const pair = pairKey(ip, key);
+  const spray = `spray:${ip}`;
+  if (usesPostgres()) return withGuard((doc) => over(doc, pair, LOGIN_LIMIT) || over(doc, spray, LOGIN_IP_LIMIT));
   ensure();
-  const row = loginFails.get(key);
-  return !!row && row.reset > Date.now() && row.count >= LOGIN_LIMIT;
+  return mapOver(pair, LOGIN_LIMIT) || mapOver(spray, LOGIN_IP_LIMIT);
 }
 
-export async function noteLoginFailure(name: string) {
+export async function noteLoginFailure(name: string, ip: string) {
   const key = name.trim().toLowerCase();
   if (!key) return;
   const now = Date.now();
+  const pair = pairKey(ip, key);
+  const spray = `spray:${ip}`;
   if (usesPostgres()) {
     await withGuard((doc) => {
-      const row = doc.login.find(([item]) => item === key);
-      if (!row || row[1].reset <= now) {
-        doc.login = doc.login.filter(([item]) => item !== key);
-        doc.login.push([key, { count: 1, reset: now + LOGIN_WINDOW_MS }]);
-      } else row[1].count += 1;
-      doc.login = doc.login.filter(([, bucket]) => bucket.reset > now);
+      bump(doc, pair, LOGIN_WINDOW_MS, now);
+      bump(doc, spray, LOGIN_WINDOW_MS, now);
     });
     return;
   }
   ensure();
-  const row = loginFails.get(key);
-  if (fresh(row, now)) loginFails.set(key, { count: 1, reset: now + LOGIN_WINDOW_MS });
-  else row!.count += 1;
+  mapBump(pair, LOGIN_WINDOW_MS, now);
+  mapBump(spray, LOGIN_WINDOW_MS, now);
   save();
 }
 
-export async function noteLoginSuccess(name: string) {
+export async function noteLoginSuccess(name: string, ip: string) {
   const key = name.trim().toLowerCase();
   if (!key) return;
+  const pair = pairKey(ip, key);
   if (usesPostgres()) {
     await withGuard((doc) => {
-      doc.login = doc.login.filter(([item]) => item !== key);
+      doc.login = doc.login.filter(([item]) => item !== pair);
     });
     return;
   }
   ensure();
-  if (!loginFails.has(key)) return;
-  loginFails.delete(key);
+  if (!loginFails.has(pair)) return;
+  loginFails.delete(pair);
   save();
 }
 
-export async function signupLimited() {
+async function addressLimited(prefix: string, ip: string, limit: number, windowMs: number) {
+  const key = `${prefix}:${ip}`;
   const now = Date.now();
   if (usesPostgres()) {
     return withGuard((doc) => {
-      if (doc.signup.reset <= now) {
-        doc.signup = { count: 1, reset: now + SIGNUP_WINDOW_MS };
-        return false;
-      }
-      doc.signup.count += 1;
-      return doc.signup.count > SIGNUP_LIMIT;
+      if (over(doc, key, limit, now)) return true;
+      return bump(doc, key, windowMs, now) > limit;
     });
   }
   ensure();
+  if (mapOver(key, limit, now)) return true;
+  mapBump(key, windowMs, now);
+  save();
+  const row = loginFails.get(key);
+  return !!row && row.count > limit;
+}
+
+export function forgotLimited(ip: string) {
+  return addressLimited("forgot", ip, FORGOT_LIMIT, MAIL_WINDOW_MS);
+}
+
+export function resetLimited(ip: string) {
+  return addressLimited("reset", ip, RESET_LIMIT, MAIL_WINDOW_MS);
+}
+
+export async function signupLimited(ip: string) {
+  const now = Date.now();
+  const key = `signup:${ip}`;
+  if (usesPostgres()) {
+    return withGuard((doc) => {
+      if (over(doc, key, SIGNUP_IP_LIMIT, now) || (doc.signup.reset > now && doc.signup.count >= SIGNUP_LIMIT)) return true;
+      if (doc.signup.reset <= now) doc.signup = { count: 1, reset: now + SIGNUP_WINDOW_MS };
+      else doc.signup.count += 1;
+      return bump(doc, key, SIGNUP_WINDOW_MS, now) > SIGNUP_IP_LIMIT || doc.signup.count > SIGNUP_LIMIT;
+    });
+  }
+  ensure();
+  if (mapOver(key, SIGNUP_IP_LIMIT, now) || (!fresh(signupHits, now) && signupHits.count >= SIGNUP_LIMIT)) return true;
   if (fresh(signupHits, now)) {
     signupHits.count = 1;
     signupHits.reset = now + SIGNUP_WINDOW_MS;
-    save();
-    return false;
-  }
-  signupHits.count += 1;
+  } else signupHits.count += 1;
+  mapBump(key, SIGNUP_WINDOW_MS, now);
   save();
-  return signupHits.count > SIGNUP_LIMIT;
+  const row = loginFails.get(key);
+  return (!!row && row.count > SIGNUP_IP_LIMIT) || signupHits.count > SIGNUP_LIMIT;
 }
 
 function requestHost(request: Request) {
@@ -136,7 +202,8 @@ export function crossSite(request: Request) {
   const site = request.headers.get("sec-fetch-site");
   if (site === "cross-site") return true;
   const origin = request.headers.get("origin");
-  if (!origin) return false;
+  const method = request.method.toUpperCase();
+  if (!origin) return method !== "GET" && method !== "HEAD";
   try {
     return new URL(origin).host.toLowerCase() !== requestHost(request);
   } catch {

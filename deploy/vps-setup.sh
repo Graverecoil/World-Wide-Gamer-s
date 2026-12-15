@@ -34,7 +34,7 @@ export DEBIAN_FRONTEND=noninteractive
 
 echo "Installing packages..."
 apt-get update
-apt-get install -y ca-certificates curl gnupg nginx postgresql postgresql-contrib certbot python3-certbot-nginx rsync
+apt-get install -y ca-certificates curl gnupg nginx postgresql postgresql-contrib certbot python3-certbot-nginx rsync ufw
 
 if ! swapon --show | grep -q .; then
   echo "Adding 2GB of swap so the build can finish on a 2GB VPS..."
@@ -53,6 +53,15 @@ fi
 
 systemctl enable --now postgresql
 systemctl enable --now nginx
+
+LISTEN="$(sudo -u postgres psql -tAc 'SHOW listen_addresses' | tr -d '[:space:]')"
+case "$LISTEN" in
+  localhost|127.0.0.1|localhost,127.0.0.1|127.0.0.1,localhost) ;;
+  *)
+    echo "Postgres is listening on ${LISTEN}. It has to stay on localhost before this site goes live."
+    exit 1
+    ;;
+esac
 
 if ! id wwg >/dev/null 2>&1; then
   useradd --system --home "$TARGET" --shell /usr/sbin/nologin wwg
@@ -100,6 +109,9 @@ else
     sudo -u postgres createdb -O wwg wwg
   fi
 fi
+if [[ -n "$DOMAIN" && ! "$DOMAIN" =~ ^[0-9.]+$ ]] && ! grep -q '^WWG_ORIGIN=' "$TARGET/.env"; then
+  echo "WWG_ORIGIN=https://${DOMAIN}" >> "$TARGET/.env"
+fi
 chown wwg:wwg "$TARGET/.env"
 chmod 600 "$TARGET/.env"
 rm -rf "$TARGET/data"
@@ -126,11 +138,16 @@ ln -sfn /etc/nginx/sites-available/wwg /etc/nginx/sites-enabled/wwg
 nginx -t
 systemctl reload nginx
 
-if command -v ufw >/dev/null 2>&1 && ufw status | grep -q "Status: active"; then
-  ufw allow OpenSSH
-  ufw allow 80/tcp
-  ufw allow 443/tcp
+if [[ -n "${SSH_CONNECTION:-}" ]]; then
+  SSH_PORT="${SSH_CONNECTION##* }"
+  if [[ "$SSH_PORT" =~ ^[0-9]+$ ]]; then
+    ufw allow "${SSH_PORT}/tcp"
+  fi
 fi
+ufw allow OpenSSH
+ufw allow 80/tcp
+ufw allow 443/tcp
+ufw --force enable
 
 if [[ -z "$DOMAIN" || "$DOMAIN" =~ ^[0-9.]+$ ]]; then
   systemctl --no-pager --full status wwg || true

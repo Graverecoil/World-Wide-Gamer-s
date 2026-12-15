@@ -14,6 +14,10 @@ EnvironmentFile=/var/www/wwg/.env
 ExecStart=/usr/bin/node server.js
 Restart=on-failure
 RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full
 
 [Install]
 WantedBy=multi-user.target
