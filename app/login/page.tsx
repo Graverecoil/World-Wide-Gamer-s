@@ -17,7 +17,13 @@ export default function LoginPage() {
 
   useEffect(() => {
     document.title = "Log in · World Wide Gamers";
-  }, []);
+    void fetch("/api/setup")
+      .then((response) => response.json())
+      .then((data: { needed?: boolean }) => {
+        if (data.needed) router.replace("/setup");
+      })
+      .catch(() => undefined);
+  }, [router]);
 
   useEffect(() => {
     if (!loading && user) router.replace("/lounge");
@@ -64,17 +70,9 @@ export default function LoginPage() {
           <p className="muted">
             New here? <Link href="/signup">Create an account</Link>. Read the <Link href="/rules">rules</Link> first.
           </p>
-          <div className="preview-box">
-            <p>Preview logins, if you want to look around before you make your own.</p>
-            <div className="row">
-              <button type="button" className="btn btn-ghost btn-small" onClick={() => { setUsername("Rookie"); setPassword("player123"); }}>
-                Member · Rookie
-              </button>
-              <button type="button" className="btn btn-ghost btn-small" onClick={() => { setUsername("NightWatch"); setPassword("staff123"); }}>
-                Staff · NightWatch
-              </button>
-            </div>
-          </div>
+          <p className="muted">
+            <Link href="/forgot">Forgot your password?</Link>
+          </p>
         </form>
       </main>
     </>

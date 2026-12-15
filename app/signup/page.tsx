@@ -23,7 +23,13 @@ export default function SignupPage() {
 
   useEffect(() => {
     document.title = "Join · World Wide Gamers";
-  }, []);
+    void fetch("/api/setup")
+      .then((response) => response.json())
+      .then((data: { needed?: boolean }) => {
+        if (data.needed) router.replace("/setup");
+      })
+      .catch(() => undefined);
+  }, [router]);
 
   useEffect(() => {
     if (!loading && user) router.replace("/lounge");
@@ -76,11 +82,11 @@ export default function SignupPage() {
             </label>
             <label className="field">
               Password
-              <input className="input" type="password" autoComplete="new-password" minLength={6} value={password} onChange={(event) => setPassword(event.target.value)} required />
+              <input className="input" type="password" autoComplete="new-password" minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} required />
             </label>
             <label className="field">
               Confirm password
-              <input className="input" type="password" autoComplete="new-password" minLength={6} value={confirm} onChange={(event) => setConfirm(event.target.value)} required />
+              <input className="input" type="password" autoComplete="new-password" minLength={8} value={confirm} onChange={(event) => setConfirm(event.target.value)} required />
             </label>
             <p className="muted span-all">
               Streaming channels are optional. After staff give you the streamer tag, a live stream on Twitch, Kick, YouTube, or TikTok is posted on the streamers floor for you.

@@ -1,6 +1,6 @@
 import { readChannels } from "@/lib/channels";
 import { BOARDS, CLIP_GAMES, nameAnimatePair, nameTonePair, PLATFORMS, POINTS, REWARDS, ROOMS, solidColorValue, WARNING_REASONS } from "@/lib/constants";
-import { nid, serialize } from "@/lib/db";
+import { hashPassword, nid, serialize, verifyPassword } from "@/lib/db";
 import { creatorIsUser, isStreamer } from "@/lib/people";
 import { canModerate, canStaffChat, hasFullAccess, type ClientState, type CustomBoard, type DB, type Role, type User } from "@/lib/types";
 import { hasSwear } from "@/lib/language";
@@ -71,8 +71,8 @@ function applySwear(user: User, ...parts: string[]) {
   return ` Swearing costs ${POINTS.swear} points.`;
 }
 
-export function applyAction(db: DB, user: User, type: string, payload: Record<string, unknown>): Fail | Ok {
-  if (!user.rulesAcceptedAt && type !== "acceptRules") {
+export function applyAction(db: DB, user: User, type: string, payload: Record<string, unknown>, token = ""): Fail | Ok {
+  if (!user.rulesAcceptedAt && type !== "acceptRules" && type !== "changePassword") {
     return fail("Read the rules and agree before you use the forum.", 403);
   }
   switch (type) {
@@ -198,6 +198,8 @@ export function applyAction(db: DB, user: User, type: string, payload: Record<st
       }
       const body = cleanBlock(payload.body, 400);
       if (!body) return fail("Write a message.");
+      const recentMessages = db.messages.filter((message) => message.authorId === user.id && message.createdAt > Date.now() - 10 * 60_000);
+      if (recentMessages.length >= 40) return fail("Slow down a little.");
       db.messages.push({ id: nid("m"), room: room.slug, authorId: user.id, body, createdAt: Date.now() });
       const today = dayKey();
       if (user.chatDay !== today) {
@@ -232,6 +234,8 @@ export function applyAction(db: DB, user: User, type: string, payload: Record<st
       if (title.length < 2) return fail("Name the piece.");
       const image = parseImage(payload.image);
       if (!image.value) return fail(image.error ?? "Add an image.");
+      const recentArt = db.artworks.filter((item) => item.authorId === user.id && item.createdAt > Date.now() - DAY);
+      if (recentArt.length >= 12) return fail("That is enough artwork for today.");
       db.artworks.push({
         id: nid("art"),
         authorId: user.id,
@@ -258,6 +262,8 @@ export function applyAction(db: DB, user: User, type: string, payload: Record<st
         if (clipError) return fail(clipError);
       }
       if (!caption && !url) return fail("Add a description or a link.");
+      const recentClips = db.clips.filter((item) => item.authorId === user.id && item.createdAt > Date.now() - DAY);
+      if (recentClips.length >= 20) return fail("That is enough clips for today.");
       db.clips.push({
         id: nid("clip"),
         authorId: user.id,
@@ -364,6 +370,31 @@ export function applyAction(db: DB, user: User, type: string, payload: Record<st
       user.nameColor2 = animated.end;
       user.nameAnimate = true;
       return ok(db, user.id, "Animated name saved.");
+    }
+    case "changePassword": {
+      const current = typeof payload.current === "string" ? payload.current : "";
+      const next = typeof payload.next === "string" ? payload.next : "";
+      if (!verifyPassword(current, user.passwordHash)) return fail("Current password is wrong.");
+      if (next.length < 8 || next.length > 72) return fail("Use a password of at least 8 characters.");
+      if (next === current) return fail("Pick a different password.");
+      user.passwordHash = hashPassword(next);
+      user.resetTokenHash = "";
+      user.resetExpires = 0;
+      db.sessions = db.sessions.filter((session) => session.userId !== user.id || session.token === token);
+      return ok(db, user.id, "Password updated. Other sessions were signed out.");
+    }
+    case "setMemberPassword": {
+      if (user.role !== "creator" && user.role !== "owner") return fail("Only the site creator or an owner can set a member password.", 403);
+      const target = db.users.find((member) => member.id === clean(payload.id, 40));
+      if (!target) return fail("That member is gone.");
+      if (target.role === "creator" || target.id === user.id) return fail("Change that password from the profile page.", 403);
+      const next = typeof payload.password === "string" ? payload.password : "";
+      if (next.length < 8 || next.length > 72) return fail("Use a password of at least 8 characters.");
+      target.passwordHash = hashPassword(next);
+      target.resetTokenHash = "";
+      target.resetExpires = 0;
+      db.sessions = db.sessions.filter((session) => session.userId !== target.id);
+      return ok(db, user.id, `${target.username} has a new password and was signed out.`);
     }
     case "updateProfile": {
       if (payload.channels !== undefined) {
@@ -532,6 +563,25 @@ export function applyAction(db: DB, user: User, type: string, payload: Record<st
       if ("error" in acted) return acted;
       db.memberRequests = db.memberRequests.filter((request) => request.targetId !== clean(payload.id, 40));
       return ok(db, user.id, acted.flash);
+    }
+    case "adjustPoints": {
+      if (user.role !== "owner" && user.role !== "co-owner" && user.role !== "creator") {
+        return fail("Only an owner or a co-owner can change points.", 403);
+      }
+      const target = db.users.find((member) => member.id === clean(payload.id, 40));
+      if (!target) return fail("That member is gone.");
+      const raw = typeof payload.amount === "number" ? String(payload.amount) : typeof payload.amount === "string" ? payload.amount.trim() : "";
+      if (!/^\d+$/.test(raw)) return fail("Enter a whole number of points.");
+      const amount = Number(raw);
+      if (amount < 1 || amount > 100000) return fail("Enter between 1 and 100000 points.");
+      const removing = payload.direction === "remove";
+      if (!removing && payload.direction !== "add") return fail("Choose add or remove.");
+      if (removing && target.points <= 0) return fail(`${target.username} is already at 0 points.`);
+      const taken = removing ? Math.min(amount, target.points) : amount;
+      target.points = removing ? target.points - taken : target.points + taken;
+      const verb = removing ? "Removed" : "Added";
+      const prep = removing ? "from" : "to";
+      return ok(db, user.id, `${verb} ${taken} points ${prep} ${target.username}. They now have ${target.points}.`);
     }
     case "warnMember": {
       if (!hasFullAccess(user.role)) return fail("Only the site creator, an owner, or a co-owner can warn a member.", 403);

@@ -61,6 +61,8 @@ export type User = {
   channels: StreamChannels;
   banned?: boolean;
   rulesAcceptedAt?: number;
+  resetTokenHash?: string;
+  resetExpires?: number;
 };
 
 export type PublicUser = {
@@ -262,6 +264,7 @@ export type DB = {
   warnings: Warning[];
   tickets: Ticket[];
   customBoards: CustomBoard[];
+  liveCheckedAt?: number;
 };
 
 export type ClientState = {

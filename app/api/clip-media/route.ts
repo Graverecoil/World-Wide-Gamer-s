@@ -1,4 +1,5 @@
 import { readClip } from "@/lib/clip-media";
+import { crossSite } from "@/lib/guard";
 import { currentUser } from "@/lib/session";
 
 export const runtime = "nodejs";
@@ -125,6 +126,7 @@ async function tiktokShort(start: string): Promise<Media | null> {
 }
 
 export async function GET(request: Request) {
+  if (crossSite(request)) return Response.json({ error: "That request was refused." }, { status: 403 });
   const { user } = await currentUser();
   if (!user || user.banned) return Response.json({ error: "Log in first." }, { status: 401 });
 

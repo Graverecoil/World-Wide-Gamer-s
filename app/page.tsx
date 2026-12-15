@@ -1,7 +1,11 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { BOARDS } from "@/lib/constants";
 import { HeroActions, PublicBar } from "@/components/public-bar";
 import { BoardCard } from "@/components/ui";
+import { needsSetup } from "@/lib/db";
+
+export const dynamic = "force-dynamic";
 
 const floors = [
   { href: "/chat", name: "Chat rooms", blurb: "Text only. A lobby, looking-for-group, and a typed room for each game." },
@@ -15,7 +19,8 @@ const floors = [
   { href: "/rewards", name: "Member rewards", blurb: "Points from taking part. Badges and titles that stay in the forum." },
 ];
 
-export default function HomePage() {
+export default async function HomePage() {
+  if (await needsSetup()) redirect("/setup");
   return (
     <>
       <PublicBar />

@@ -38,7 +38,12 @@ export function parseImage(input: unknown): { value: string; error?: string } {
     }
     return { value };
   }
-  const url = safeHttpUrl(value, 500);
-  if (!url) return { value: "", error: "Image links need to be a valid https URL." };
-  return { value: url };
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return { value: "", error: "Image links need to be a valid https URL." };
+  }
+  if (url.protocol !== "https:") return { value: "", error: "Image links need to be a valid https URL." };
+  return { value: url.toString().slice(0, 500) };
 }

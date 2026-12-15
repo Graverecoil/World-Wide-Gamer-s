@@ -3,20 +3,26 @@ import { NextResponse } from "next/server";
 import { readDb } from "@/lib/db";
 
 export const COOKIE = "wwg_session";
+export const SESSION_MS = 60 * 60 * 24 * 30 * 1000;
 
 const base = {
   httpOnly: true,
   sameSite: "lax" as const,
   path: "/",
+  secure: process.env.NODE_ENV === "production",
 };
+
+export function sessionLive(createdAt: number, now = Date.now()) {
+  return typeof createdAt === "number" && createdAt > 0 && now >= createdAt - 60_000 && now - createdAt < SESSION_MS;
+}
 
 export async function currentUser() {
   const jar = await cookies();
   const token = jar.get(COOKIE)?.value ?? null;
   if (!token) return { token: null, user: null };
-  const db = readDb();
+  const db = await readDb();
   const session = db.sessions.find((item) => item.token === token);
-  if (!session) return { token, user: null };
+  if (!session || !sessionLive(session.createdAt)) return { token: null, user: null };
   const user = db.users.find((item) => item.id === session.userId) ?? null;
   return { token, user };
 }
@@ -28,7 +34,11 @@ export function withSession(body: unknown, token: string) {
 }
 
 export function clearSession() {
-  const response = NextResponse.json({ ok: true });
+  return withoutSession({ ok: true });
+}
+
+export function withoutSession(body: unknown, status = 200) {
+  const response = NextResponse.json(body, { status });
   response.cookies.set(COOKIE, "", { ...base, maxAge: 0 });
   return response;
 }

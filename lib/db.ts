@@ -1,7 +1,8 @@
-import { randomBytes, scryptSync, timingSafeEqual } from "crypto";
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from "crypto";
 import fs from "fs";
 import path from "path";
 import { EMPTY_CHANNELS } from "@/lib/channels";
+import { usesPostgres, withForumLock } from "@/lib/sql-store";
 import { nameColorValue, VOICE_ROOMS } from "@/lib/constants";
 import { canModerate, canStaffChat, hasFullAccess, type ChatMessage, type ClientState, type CustomBoard, type DB, type Role, type StreamChannels, type Thread, type Ticket, type User, type Warning } from "@/lib/types";
 
@@ -28,6 +29,16 @@ export function verifyPassword(password: string, stored: string) {
 }
 
 export const DUMMY_HASH = hashPassword("wwg-dummy-password");
+
+function demoPassword() {
+  return randomBytes(18).toString("base64url");
+}
+
+function rememberDemoPasswords(lines: string[]) {
+  const dir = path.dirname(file);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "seed-accounts.txt"), `${lines.join("\n")}\n`, "utf8");
+}
 
 function createUser(input: {
   id: string;
@@ -108,12 +119,28 @@ function msg(room: string, authorId: string, body: string, minsAgo: number): Cha
 function seed(): DB {
   const day = 86400_000;
   const now = Date.now();
+  const passwords = {
+    NightWatch: demoPassword(),
+    NorthDesk: demoPassword(),
+    NovaStrike: demoPassword(),
+    HarborKid: demoPassword(),
+    LinaDrops: demoPassword(),
+    ViceCounty: demoPassword(),
+    KiteWire: demoPassword(),
+    Rookie: demoPassword(),
+  };
+  rememberDemoPasswords([
+    "Local demo passwords for a freshly created database. They are not stored in git.",
+    "Change them from Profile after you sign in.",
+    "",
+    ...Object.entries(passwords).map(([username, password]) => `${username} ${password}`),
+  ]);
   const users = [
     createUser({
       id: "night",
       username: "NightWatch",
       email: "nightwatch@wwg.community",
-      password: "staff123",
+      password: passwords.NightWatch,
       role: "owner",
       points: 860,
       badges: ["name-colour", "founders", "vanguard"],
@@ -125,7 +152,7 @@ function seed(): DB {
       id: "north",
       username: "NorthDesk",
       email: "northdesk@wwg.community",
-      password: "seed-north-pass-4m2",
+      password: passwords.NorthDesk,
       role: "admin",
       points: 240,
       badges: ["name-colour"],
@@ -136,7 +163,7 @@ function seed(): DB {
       id: "nova",
       username: "NovaStrike",
       email: "nova@wwg.community",
-      password: "seed-nova-pass-9f3k",
+      password: passwords.NovaStrike,
       role: "member",
       streamer: true,
       points: 210,
@@ -148,7 +175,7 @@ function seed(): DB {
       id: "harbor",
       username: "HarborKid",
       email: "harbor@wwg.community",
-      password: "seed-harbor-pass-2lq8",
+      password: passwords.HarborKid,
       role: "member",
       points: 160,
       badges: ["name-animate"],
@@ -159,7 +186,7 @@ function seed(): DB {
       id: "lina",
       username: "LinaDrops",
       email: "lina@wwg.community",
-      password: "seed-lina-pass-7vk1",
+      password: passwords.LinaDrops,
       role: "member",
       streamer: true,
       points: 175,
@@ -171,7 +198,7 @@ function seed(): DB {
       id: "vice",
       username: "ViceCounty",
       email: "vice@wwg.community",
-      password: "seed-vice-pass-5hd4",
+      password: passwords.ViceCounty,
       role: "member",
       points: 130,
       badges: ["name-colour"],
@@ -182,7 +209,7 @@ function seed(): DB {
       id: "kite",
       username: "KiteWire",
       email: "kite@wwg.community",
-      password: "seed-kite-pass-8sa6",
+      password: passwords.KiteWire,
       role: "member",
       points: 150,
       badges: [],
@@ -193,7 +220,7 @@ function seed(): DB {
       id: "rookie",
       username: "Rookie",
       email: "rookie@wwg.community",
-      password: "player123",
+      password: passwords.Rookie,
       role: "member",
       points: 36,
       badges: [],
@@ -639,14 +666,86 @@ function normalizeVoiceNames(raw: unknown) {
   return names;
 }
 
+function emptyDb(): DB {
+  return {
+    version: 1,
+    users: [],
+    sessions: [],
+    threads: [],
+    messages: [],
+    artworks: [],
+    clips: [],
+    appreciations: [],
+    supports: [],
+    creators: [],
+    livePings: [],
+    voice: [],
+    voiceSignals: [],
+    voiceNames: {},
+    memberRequests: [],
+    warnings: [],
+    tickets: [],
+    customBoards: [],
+  };
+}
+
+function recoveryMarker(current: string) {
+  const next = process.env.WWG_RECOVER_PASSWORD;
+  if (!next || next.length < 8 || next.length > 72) return current;
+  return createHash("sha256").update(next).digest("hex");
+}
+
+function applyCreatorRecovery(db: DB, currentMarker: string) {
+  const marker = recoveryMarker(currentMarker);
+  if (!process.env.WWG_RECOVER_PASSWORD || marker === currentMarker) return { changed: false, marker: currentMarker };
+  const creator = db.users.find((user) => user.role === "creator");
+  if (!creator) return { changed: false, marker: currentMarker };
+  creator.passwordHash = hashPassword(process.env.WWG_RECOVER_PASSWORD);
+  creator.resetTokenHash = "";
+  creator.resetExpires = 0;
+  db.sessions = db.sessions.filter((session) => session.userId !== creator.id);
+  if (!usesPostgres()) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(path.join(path.dirname(file), "recovery.marker"), marker);
+  }
+  return { changed: true, marker };
+}
+
+function fileRecoveryMarker() {
+  const markerFile = path.join(path.dirname(file), "recovery.marker");
+  return fs.existsSync(markerFile) ? fs.readFileSync(markerFile, "utf8") : "";
+}
+
 function writeDb(db: DB) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify(db));
+  const dir = path.dirname(file);
+  fs.mkdirSync(dir, { recursive: true });
+  const tmp = `${file}.${process.pid}.tmp`;
+  const bak = `${file}.bak`;
+  fs.writeFileSync(tmp, JSON.stringify(db));
+  if (fs.existsSync(file)) fs.copyFileSync(file, bak);
+  if (fs.existsSync(file)) fs.rmSync(file);
+  try {
+    fs.renameSync(tmp, file);
+  } catch {
+    fs.copyFileSync(tmp, file);
+    fs.rmSync(tmp, { force: true });
+  }
+}
+
+function readRaw(): Partial<DB> | null {
+  for (const candidate of [file, `${file}.bak`]) {
+    if (!fs.existsSync(candidate)) continue;
+    try {
+      return JSON.parse(fs.readFileSync(candidate, "utf8")) as Partial<DB>;
+    } catch {
+      continue;
+    }
+  }
+  return null;
 }
 
 function normalizeRole(role: string | undefined, id: string, username: string): Role {
-  if (id === "u_1aaefc5306d2" || username.toLowerCase() === "graverecoil") return "creator";
-  if (role === "creator") return "member";
+  if (id === "u_1aaefc5306d2" || role === "creator") return "creator";
   if (role === "owner" || role === "co-owner" || role === "admin" || role === "moderator" || role === "member") return role;
   if (role === "staff") {
     if (id === "night" || username.toLowerCase() === "nightwatch") return "owner";
@@ -708,6 +807,7 @@ function normalize(raw: Partial<DB>): DB {
     warnings: normalizeWarnings(raw.warnings),
     tickets: normalizeTickets(raw.tickets),
     customBoards: normalizeCustomBoards(raw.customBoards),
+    liveCheckedAt: typeof raw.liveCheckedAt === "number" ? raw.liveCheckedAt : 0,
   };
 }
 
@@ -735,36 +835,63 @@ function normalizeCustomBoards(raw: unknown): CustomBoard[] {
   });
 }
 
-export function readDb(): DB {
-  try {
-    if (!fs.existsSync(file)) {
-      const db = seed();
-      writeDb(db);
-      return db;
-    }
-    const raw = JSON.parse(fs.readFileSync(file, "utf8")) as Partial<DB>;
-    const db = normalize(raw);
-    const changed = (raw.users ?? []).some(
+function finishRead(raw: Partial<DB>, marker: string) {
+  const db = normalize(raw);
+  const recovery = applyCreatorRecovery(db, marker);
+  const changed =
+    recovery.changed ||
+    (raw.users ?? []).some(
       (user, index) => user.role !== db.users[index]?.role || (user.streamer === true) !== (db.users[index]?.streamer === true),
     );
-    if (changed) writeDb(db);
-    return db;
-  } catch {
-    const db = seed();
+  return { db, changed, marker: recovery.marker };
+}
+
+function readDbFile(): DB {
+  if (!fs.existsSync(file) && !fs.existsSync(`${file}.bak`)) {
+    const db = process.env.WWG_DEMO === "1" ? seed() : emptyDb();
     writeDb(db);
     return db;
   }
+  const raw = readRaw();
+  if (!raw) throw new Error("The forum database could not be read. Restore data/forum.json.bak and start again.");
+  const ready = finishRead(raw, fileRecoveryMarker());
+  if (ready.changed) writeDb(ready.db);
+  return ready.db;
+}
+
+function shouldWrite(result: object) {
+  const failed = "error" in result && Boolean((result as { error?: string }).error);
+  const skip = "skipWrite" in result && Boolean((result as { skipWrite?: boolean }).skipWrite);
+  return !failed && !skip;
+}
+
+export async function readDb(): Promise<DB> {
+  if (!usesPostgres()) return readDbFile();
+  return withForumLock(async (state) => {
+    const ready = finishRead(state.doc, state.marker);
+    return { result: ready.db, doc: ready.changed ? ready.db : undefined, marker: ready.changed ? ready.marker : undefined };
+  });
+}
+
+export async function needsSetup() {
+  return (await readDb()).users.length === 0;
 }
 
 let queue: Promise<void> = Promise.resolve();
 
 export function updateDb<T extends object>(fn: (db: DB) => T): Promise<T> {
+  if (usesPostgres()) {
+    return withForumLock(async (state) => {
+      const ready = finishRead(state.doc, state.marker);
+      const result = fn(ready.db);
+      const write = shouldWrite(result);
+      return { result, doc: write ? ready.db : undefined, marker: write ? ready.marker : undefined };
+    });
+  }
   const run = queue.then(() => {
-    const db = readDb();
+    const db = readDbFile();
     const result = fn(db);
-    const failed = "error" in result && Boolean((result as { error?: string }).error);
-    const skip = "skipWrite" in result && Boolean((result as { skipWrite?: boolean }).skipWrite);
-    if (!failed && !skip) writeDb(db);
+    if (shouldWrite(result)) writeDb(db);
     return result;
   });
   queue = run.then(

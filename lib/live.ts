@@ -221,9 +221,15 @@ function applyLive(db: DB, checks: Check[]) {
 export async function syncLivePings() {
   const state = (slot.__wwgLive ??= {});
   if (state.running) return;
+  const gate = await updateDb((db) => {
+    if (Date.now() - (db.liveCheckedAt ?? 0) < 75_000) return { skipWrite: true, due: false };
+    db.liveCheckedAt = Date.now();
+    return { ok: true, due: true };
+  });
+  if (!("due" in gate) || !gate.due) return;
   state.running = true;
   try {
-    const jobs = targets(readDb());
+    const jobs = targets(await readDb());
     const checks = await mapPool(jobs, 4, (job) => checkOne(job.user, job.field, job.platform));
     await updateDb((db) => {
       const changed = applyLive(db, checks);
@@ -236,7 +242,11 @@ export async function syncLivePings() {
   }
 }
 
-export function ensureLiveWatch() {
+export async function ensureLiveWatch() {
+  if (process.env.NETLIFY === "true") {
+    await syncLivePings();
+    return;
+  }
   const state = (slot.__wwgLive ??= {});
   if (state.started) return;
   state.started = true;
