@@ -1,6 +1,7 @@
 import { randomBytes } from "crypto";
 import { hashPassword, nid, readDb, serialize, updateDb } from "@/lib/db";
-import { crossSite } from "@/lib/guard";
+import { clientKey, crossSite, setupLimited } from "@/lib/guard";
+import { setupKeyOk } from "@/lib/setup-key";
 import { withSession } from "@/lib/session";
 import type { User } from "@/lib/types";
 import { EMAIL, USERNAME } from "@/lib/validate";
@@ -15,8 +16,12 @@ export async function GET() {
 
 export async function POST(request: Request) {
   if (crossSite(request)) return Response.json({ error: "That request was refused." }, { status: 403 });
-  const body = (await request.json().catch(() => null)) as { username?: unknown; email?: unknown; password?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { username?: unknown; email?: unknown; password?: unknown; key?: unknown } | null;
   if (!body) return Response.json({ error: "Bad request." }, { status: 400 });
+  if (process.env.NODE_ENV === "production") {
+    if (await setupLimited(clientKey(request))) return Response.json({ error: "Too many attempts. Try again later." }, { status: 429 });
+    if (!setupKeyOk(body.key)) return Response.json({ error: "That setup key does not match." }, { status: 403 });
+  }
 
   const result = await updateDb((db) => {
     if (db.users.length > 0) return { error: "Site setup is already finished.", status: 403 };

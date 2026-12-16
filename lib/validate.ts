@@ -16,7 +16,7 @@ export function safeHttpUrl(input: unknown, max = 400) {
   if (typeof input !== "string" || !input.trim()) return "";
   try {
     const url = new URL(input.trim());
-    if (url.protocol !== "https:" && url.protocol !== "http:") return "";
+    if (url.protocol !== "https:" || url.username || url.password) return "";
     return url.toString().slice(0, max);
   } catch {
     return "";
@@ -35,6 +35,10 @@ export function parseImage(input: unknown): { value: string; error?: string } {
     if (value.length > 900_000) return { value: "", error: "That image is too large. Keep it under about 700KB." };
     if (!/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(value)) {
       return { value: "", error: "Use a PNG, JPG, WEBP, or GIF." };
+    }
+    const payload = value.slice(value.indexOf(",") + 1);
+    if (payload.length < 32 || !/^[A-Za-z0-9+/]+={0,2}$/.test(payload)) {
+      return { value: "", error: "That image file could not be read." };
     }
     return { value };
   }

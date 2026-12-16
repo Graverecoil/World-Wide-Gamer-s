@@ -14,7 +14,9 @@ export default function ResetPage() {
 
   useEffect(() => {
     document.title = "New password · World Wide Gamers";
-    setToken(new URLSearchParams(window.location.search).get("token") ?? "");
+    const tokenFromHash = new URLSearchParams(window.location.hash.replace(/^#/, "")).get("token") ?? "";
+    setToken(tokenFromHash);
+    if (tokenFromHash) window.history.replaceState(null, "", "/reset");
   }, []);
 
   return (

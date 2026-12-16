@@ -1,9 +1,11 @@
 import { channelUrl } from "@/lib/channels";
 import { POINTS } from "@/lib/constants";
 import { readDb, updateDb } from "@/lib/db";
+import { remoteUrlAllowed } from "@/lib/remote";
 import type { DB, LivePing, LivePlatform, StreamChannels, User } from "@/lib/types";
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const LIVE_HOSTS = ["ivr.fi", "kick.com", "youtube.com", "youtu.be", "tiktok.com"];
 type Status = "live" | "offline" | "unknown";
 
 type Check = {
@@ -37,6 +39,7 @@ async function getText(url: string, headers: Record<string, string> = {}) {
     redirect: "follow",
     signal: AbortSignal.timeout(12000),
   });
+  if (!remoteUrlAllowed(response.url, LIVE_HOSTS)) return { ok: false, status: 0, text: "" };
   return { ok: response.ok, status: response.status, text: await response.text() };
 }
 

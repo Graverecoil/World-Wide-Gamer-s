@@ -11,6 +11,7 @@ const SIGNUP_LIMIT = 80;
 const MAIL_WINDOW_MS = 15 * 60 * 1000;
 const FORGOT_LIMIT = 5;
 const RESET_LIMIT = 10;
+const SETUP_LIMIT = 8;
 const guardFile = path.join(process.cwd(), "data", "auth-guard.json");
 
 type Bucket = { count: number; reset: number };
@@ -101,29 +102,27 @@ function mapBump(key: string, windowMs: number, now: number) {
 
 export async function loginLimited(name: string, ip: string) {
   const key = name.trim().toLowerCase();
-  if (!key) return false;
-  const pair = pairKey(ip, key);
+  const pair = key ? pairKey(ip, key) : "";
   const spray = `spray:${ip}`;
-  if (usesPostgres()) return withGuard((doc) => over(doc, pair, LOGIN_LIMIT) || over(doc, spray, LOGIN_IP_LIMIT));
+  if (usesPostgres()) return withGuard((doc) => over(doc, spray, LOGIN_IP_LIMIT) || (pair ? over(doc, pair, LOGIN_LIMIT) : false));
   ensure();
-  return mapOver(pair, LOGIN_LIMIT) || mapOver(spray, LOGIN_IP_LIMIT);
+  return mapOver(spray, LOGIN_IP_LIMIT) || (pair ? mapOver(pair, LOGIN_LIMIT) : false);
 }
 
 export async function noteLoginFailure(name: string, ip: string) {
   const key = name.trim().toLowerCase();
-  if (!key) return;
   const now = Date.now();
-  const pair = pairKey(ip, key);
+  const pair = key ? pairKey(ip, key) : "";
   const spray = `spray:${ip}`;
   if (usesPostgres()) {
     await withGuard((doc) => {
-      bump(doc, pair, LOGIN_WINDOW_MS, now);
+      if (pair) bump(doc, pair, LOGIN_WINDOW_MS, now);
       bump(doc, spray, LOGIN_WINDOW_MS, now);
     });
     return;
   }
   ensure();
-  mapBump(pair, LOGIN_WINDOW_MS, now);
+  if (pair) mapBump(pair, LOGIN_WINDOW_MS, now);
   mapBump(spray, LOGIN_WINDOW_MS, now);
   save();
 }
@@ -167,6 +166,10 @@ export function forgotLimited(ip: string) {
 
 export function resetLimited(ip: string) {
   return addressLimited("reset", ip, RESET_LIMIT, MAIL_WINDOW_MS);
+}
+
+export function setupLimited(ip: string) {
+  return addressLimited("setup", ip, SETUP_LIMIT, MAIL_WINDOW_MS);
 }
 
 export async function signupLimited(ip: string) {

@@ -112,6 +112,11 @@ fi
 if [[ -n "$DOMAIN" && ! "$DOMAIN" =~ ^[0-9.]+$ ]] && ! grep -q '^WWG_ORIGIN=' "$TARGET/.env"; then
   echo "WWG_ORIGIN=https://${DOMAIN}" >> "$TARGET/.env"
 fi
+NEW_SETUP_KEY=""
+if ! grep -q '^WWG_SETUP_KEY=' "$TARGET/.env"; then
+  NEW_SETUP_KEY="$(openssl rand -hex 24)"
+  echo "WWG_SETUP_KEY=${NEW_SETUP_KEY}" >> "$TARGET/.env"
+fi
 chown wwg:wwg "$TARGET/.env"
 chmod 600 "$TARGET/.env"
 rm -rf "$TARGET/data"
@@ -155,6 +160,10 @@ if [[ -z "$DOMAIN" || "$DOMAIN" =~ ^[0-9.]+$ ]]; then
   echo "The forum is running, but login will not stick until the site is on HTTPS."
   echo "Point a domain at this server, then run:"
   echo "  sudo bash deploy/vps-setup.sh your-domain.example you@your-domain.example"
+  if [[ -n "${NEW_SETUP_KEY}" ]]; then
+    echo "Site creator setup key: ${NEW_SETUP_KEY}"
+    echo "Enter it on the setup page. It is stored in ${TARGET}/.env."
+  fi
   exit 0
 fi
 
@@ -173,6 +182,12 @@ fi
 systemctl --no-pager --full status wwg
 echo
 echo "Open https://${DOMAIN}/setup and create the Site Creator account."
+if [[ -n "${NEW_SETUP_KEY}" ]]; then
+  echo "Site creator setup key: ${NEW_SETUP_KEY}"
+  echo "Enter it on the setup page. It is stored in ${TARGET}/.env."
+else
+  echo "The setup key is already in ${TARGET}/.env as WWG_SETUP_KEY."
+fi
 echo "Do not copy a data folder onto this server. The live forum starts empty."
 echo "Password reset email stays off until RESEND_API_KEY and MAIL_FROM are added to ${TARGET}/.env"
 echo "After editing .env, run: sudo systemctl restart wwg"

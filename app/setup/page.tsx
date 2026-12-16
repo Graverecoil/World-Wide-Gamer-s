@@ -15,6 +15,7 @@ export default function SetupPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [setupKey, setSetupKey] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
 
@@ -54,7 +55,7 @@ export default function SetupPage() {
               const response = await fetch("/api/setup", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ username, email, password }),
+                body: JSON.stringify({ username, email, password, key: setupKey }),
               });
               const data = (await response.json()) as { error?: string };
               if (!response.ok) throw new Error(data.error || "Could not create the site creator");
@@ -70,9 +71,13 @@ export default function SetupPage() {
           <p className="kicker">First start</p>
           <h1>Create the site creator</h1>
           <p className="lede">
-            This account is the Site Creator, not the Owner. You have full permissions. After members join, open Staff ops and choose who gets the Owner rank. Owner has full permissions too.
+            This account is the Site Creator, not the Owner. You have full permissions. After members join, open Staff ops and choose who gets the Owner rank. Owner has full permissions too. The setup key was printed when the server was installed.
           </p>
           {error ? <p className="alert">{error}</p> : null}
+          <label className="field">
+            Setup key
+            <input className="input" type="password" autoComplete="off" value={setupKey} onChange={(event) => setSetupKey(event.target.value)} />
+          </label>
           <label className="field">
             Username
             <input className="input" autoComplete="username" minLength={3} maxLength={16} value={username} onChange={(event) => setUsername(event.target.value)} required />

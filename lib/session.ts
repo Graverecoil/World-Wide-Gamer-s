@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { readDb } from "@/lib/db";
@@ -16,12 +17,19 @@ export function sessionLive(createdAt: number, now = Date.now()) {
   return typeof createdAt === "number" && createdAt > 0 && now >= createdAt - 60_000 && now - createdAt < SESSION_MS;
 }
 
+function sameToken(stored: string, token: string) {
+  const left = Buffer.from(stored);
+  const right = Buffer.from(token);
+  if (left.length === 0 || left.length !== right.length) return false;
+  return timingSafeEqual(left, right);
+}
+
 export async function currentUser() {
   const jar = await cookies();
   const token = jar.get(COOKIE)?.value ?? null;
   if (!token) return { token: null, user: null };
   const db = await readDb();
-  const session = db.sessions.find((item) => item.token === token);
+  const session = db.sessions.find((item) => sameToken(item.token, token));
   if (!session || !sessionLive(session.createdAt)) return { token: null, user: null };
   const user = db.users.find((item) => item.id === session.userId) ?? null;
   return { token, user };

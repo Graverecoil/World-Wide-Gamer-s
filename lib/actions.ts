@@ -236,6 +236,9 @@ export function applyAction(db: DB, user: User, type: string, payload: Record<st
       if (!image.value) return fail(image.error ?? "Add an image.");
       const recentArt = db.artworks.filter((item) => item.authorId === user.id && item.createdAt > Date.now() - DAY);
       if (recentArt.length >= 12) return fail("That is enough artwork for today.");
+      if (image.value.startsWith("data:") && db.artworks.filter((item) => item.image.startsWith("data:")).length >= 40) {
+        return fail("Uploaded images are full. Use a link to the picture instead.");
+      }
       db.artworks.push({
         id: nid("art"),
         authorId: user.id,
@@ -516,6 +519,9 @@ export function applyAction(db: DB, user: User, type: string, payload: Record<st
       const target = db.users.find((member) => member.id === clean(payload.id, 40));
       if (!target) return fail("That member is gone.");
       if (target.role === "creator" || target.id === user.id) return fail("The site creator rank stays put.", 403);
+      if (target.role === "owner" && user.role !== "creator" && user.role !== "owner") {
+        return fail("Only the site creator or an owner can change an owner's rank.", 403);
+      }
       const role = clean(payload.role, 20);
       if (role !== "member" && role !== "moderator" && role !== "admin" && role !== "owner" && role !== "co-owner") return fail("Pick a rank.");
       if (role === "owner" && user.role !== "creator" && user.role !== "owner") return fail("Only the site creator or an owner can give the owner rank.", 403);

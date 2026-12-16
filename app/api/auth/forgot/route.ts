@@ -42,7 +42,7 @@ export async function POST(request: Request) {
       sent = await sendMail(
         saved.email,
         "Reset your World Wide Gamers password",
-        `Open this link within 30 minutes to choose a new password:\n\n${origin}/reset?token=${token}\n\nIf you did not ask for this, ignore the email.`,
+        `Open this link within 30 minutes to choose a new password:\n\n${origin}/reset#token=${token}\n\nIf you did not ask for this, ignore the email.`,
       );
     } catch {
       sent = false;
