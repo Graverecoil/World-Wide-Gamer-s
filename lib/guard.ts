@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
-import { usesPostgres, withGuard, type GuardDoc } from "@/lib/sql-store";
+import { usesDatabase } from "@/lib/runtime-config";
+import { withGuard, type GuardDoc } from "@/lib/store";
 
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_LIMIT = 8;
@@ -57,9 +58,15 @@ function save() {
   }
 }
 
+function isIp(value: string) {
+  return /^[0-9a-f.:]+$/i.test(value) && value.length <= 64;
+}
+
 export function clientKey(request: Request) {
+  const netlify = request.headers.get("x-nf-client-connection-ip")?.trim() ?? "";
+  if (isIp(netlify)) return netlify.toLowerCase();
   const last = request.headers.get("x-forwarded-for")?.split(",").pop()?.trim() ?? "";
-  if (/^[0-9a-f.:]+$/i.test(last) && last.length <= 64) return last.toLowerCase();
+  if (isIp(last)) return last.toLowerCase();
   return "local";
 }
 
@@ -104,7 +111,7 @@ export async function loginLimited(name: string, ip: string) {
   const key = name.trim().toLowerCase();
   const pair = key ? pairKey(ip, key) : "";
   const spray = `spray:${ip}`;
-  if (usesPostgres()) return withGuard((doc) => over(doc, spray, LOGIN_IP_LIMIT) || (pair ? over(doc, pair, LOGIN_LIMIT) : false));
+  if (usesDatabase()) return withGuard((doc) => over(doc, spray, LOGIN_IP_LIMIT) || (pair ? over(doc, pair, LOGIN_LIMIT) : false));
   ensure();
   return mapOver(spray, LOGIN_IP_LIMIT) || (pair ? mapOver(pair, LOGIN_LIMIT) : false);
 }
@@ -114,7 +121,7 @@ export async function noteLoginFailure(name: string, ip: string) {
   const now = Date.now();
   const pair = key ? pairKey(ip, key) : "";
   const spray = `spray:${ip}`;
-  if (usesPostgres()) {
+  if (usesDatabase()) {
     await withGuard((doc) => {
       if (pair) bump(doc, pair, LOGIN_WINDOW_MS, now);
       bump(doc, spray, LOGIN_WINDOW_MS, now);
@@ -131,7 +138,7 @@ export async function noteLoginSuccess(name: string, ip: string) {
   const key = name.trim().toLowerCase();
   if (!key) return;
   const pair = pairKey(ip, key);
-  if (usesPostgres()) {
+  if (usesDatabase()) {
     await withGuard((doc) => {
       doc.login = doc.login.filter(([item]) => item !== pair);
     });
@@ -146,7 +153,7 @@ export async function noteLoginSuccess(name: string, ip: string) {
 async function addressLimited(prefix: string, ip: string, limit: number, windowMs: number) {
   const key = `${prefix}:${ip}`;
   const now = Date.now();
-  if (usesPostgres()) {
+  if (usesDatabase()) {
     return withGuard((doc) => {
       if (over(doc, key, limit, now)) return true;
       return bump(doc, key, windowMs, now) > limit;
@@ -175,7 +182,7 @@ export function setupLimited(ip: string) {
 export async function signupLimited(ip: string) {
   const now = Date.now();
   const key = `signup:${ip}`;
-  if (usesPostgres()) {
+  if (usesDatabase()) {
     return withGuard((doc) => {
       if (over(doc, key, SIGNUP_IP_LIMIT, now) || (doc.signup.reset > now && doc.signup.count >= SIGNUP_LIMIT)) return true;
       if (doc.signup.reset <= now) doc.signup = { count: 1, reset: now + SIGNUP_WINDOW_MS };

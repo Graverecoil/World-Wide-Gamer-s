@@ -71,7 +71,7 @@ export default function SetupPage() {
           <p className="kicker">First start</p>
           <h1>Create the site creator</h1>
           <p className="lede">
-            This account is the Site Creator, not the Owner. You have full permissions. After members join, open Staff ops and choose who gets the Owner rank. Owner has full permissions too. The setup key was printed when the server was installed.
+            This account is the Site Creator, not the Owner. You have full permissions. After members join, open Staff ops and choose who gets the Owner rank. Owner has full permissions too. The setup key is the value saved in the site settings before go-live.
           </p>
           {error ? <p className="alert">{error}</p> : null}
           <label className="field">

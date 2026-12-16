@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# This VPS script is not the go-live path. The forum now runs on Netlify
+# and stores members in Supabase. See .env.example and supabase/schema.sql.
 # Prepare a Fasthosts VPS (Ubuntu) and start the forum.
 # Run on the server, from this repository:
 #   sudo bash deploy/vps-setup.sh your-domain.example you@your-domain.example

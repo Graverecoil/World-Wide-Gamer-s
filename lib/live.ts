@@ -246,6 +246,7 @@ export async function syncLivePings() {
 }
 
 export async function ensureLiveWatch() {
+  if (process.env.NODE_ENV === "production") return;
   const state = (slot.__wwgLive ??= {});
   if (state.started) return;
   state.started = true;

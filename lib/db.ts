@@ -2,7 +2,8 @@ import { createHash, randomBytes, scryptSync, timingSafeEqual } from "crypto";
 import fs from "fs";
 import path from "path";
 import { EMPTY_CHANNELS } from "@/lib/channels";
-import { usesPostgres, withForumLock } from "@/lib/sql-store";
+import { assertProductionConfig, usesDatabase } from "@/lib/runtime-config";
+import { withForumLock } from "@/lib/store";
 import { nameColorValue, VOICE_ROOMS } from "@/lib/constants";
 import { canModerate, canStaffChat, hasFullAccess, type ChatMessage, type ClientState, type CustomBoard, type DB, type Role, type StreamChannels, type Thread, type Ticket, type User, type Warning } from "@/lib/types";
 
@@ -126,7 +127,7 @@ function applyCreatorRecovery(db: DB, currentMarker: string) {
   creator.resetTokenHash = "";
   creator.resetExpires = 0;
   db.sessions = db.sessions.filter((session) => session.userId !== creator.id);
-  if (!usesPostgres()) {
+  if (!usesDatabase()) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(path.join(path.dirname(file), "recovery.marker"), marker);
   }
@@ -287,8 +288,15 @@ function shouldWrite(result: object) {
   return !failed && !skip;
 }
 
+function prepare() {
+  if (process.env.NODE_ENV !== "production") return;
+  if (process.env.NEXT_PHASE === "phase-production-build" || process.env.npm_lifecycle_event === "build") return;
+  assertProductionConfig();
+}
+
 export async function readDb(): Promise<DB> {
-  if (!usesPostgres()) return readDbFile();
+  prepare();
+  if (!usesDatabase()) return readDbFile();
   return withForumLock(async (state) => {
     const ready = finishRead(state.doc, state.marker);
     return { result: ready.db, doc: ready.changed ? ready.db : undefined, marker: ready.changed ? ready.marker : undefined };
@@ -302,7 +310,8 @@ export async function needsSetup() {
 let queue: Promise<void> = Promise.resolve();
 
 export function updateDb<T extends object>(fn: (db: DB) => T): Promise<T> {
-  if (usesPostgres()) {
+  prepare();
+  if (usesDatabase()) {
     return withForumLock(async (state) => {
       const ready = finishRead(state.doc, state.marker);
       const result = fn(ready.db);
