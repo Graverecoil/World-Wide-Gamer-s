@@ -588,8 +588,6 @@ h1 .has-name-animate,
 .alert { background: rgba(255, 36, 72, 0.12); border: 1px solid rgba(255, 36, 72, 0.45); color: #ffd5dd; }
 .alert-inline { color: #ffb3c0; }
 .flash { background: linear-gradient(90deg, rgba(26, 155, 255, 0.16), rgba(255, 36, 72, 0.16)); border: 1px solid rgba(180, 210, 255, 0.28); }
-.preview-box { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); color: var(--muted); }
-
 .auth-grid {
   width: min(1040px, calc(100% - 28px));
   margin: 28px auto 48px;

@@ -262,6 +262,7 @@ export type DB = {
   warnings: Warning[];
   tickets: Ticket[];
   customBoards: CustomBoard[];
+  liveCheckedAt?: number;
 };
 
 export type ClientState = {

@@ -1,4 +1,5 @@
 import { readDb, updateDb } from "@/lib/db";
+import { rejectCrossOrigin } from "@/lib/security";
 import { currentUser } from "@/lib/session";
 import { beatVoice, joinVoice, leaveVoice, renameVoice, signalVoice, voiceDirty, voiceView } from "@/lib/voice";
 
@@ -18,7 +19,7 @@ export async function GET(request: Request) {
   if (!token || !user) return Response.json({ error: "Log in first." }, { status: 401 });
   const take = new URL(request.url).searchParams.get("take") === "1";
   if (!take) {
-    const db = readDb();
+    const db = await readDb();
     const session = db.sessions.find((item) => item.token === token);
     const member = session ? db.users.find((item) => item.id === session.userId) : undefined;
     if (!member) return Response.json({ error: "Log in first." }, { status: 401 });
@@ -36,6 +37,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const refused = rejectCrossOrigin(request);
+  if (refused) return refused;
   const { token, user } = await currentUser();
   if (!token || !user) return Response.json({ error: "Log in first." }, { status: 401 });
   const body = (await request.json().catch(() => null)) as {

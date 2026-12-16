@@ -16,7 +16,7 @@ type Check = {
   url: string;
 };
 
-const slot = globalThis as { __wwgLive?: { started?: boolean; running?: boolean } };
+const slot = globalThis as { __wwgLive?: { running?: boolean } };
 
 function dayKey() {
   return new Date().toISOString().slice(0, 10);
@@ -223,7 +223,13 @@ export async function syncLivePings() {
   if (state.running) return;
   state.running = true;
   try {
-    const jobs = targets(readDb());
+    const gate = await updateDb((db) => {
+      if (Date.now() - (db.liveCheckedAt ?? 0) < 75_000) return { skipWrite: true, fresh: true };
+      db.liveCheckedAt = Date.now();
+      return { fresh: false };
+    });
+    if ("fresh" in gate && gate.fresh) return;
+    const jobs = targets(await readDb());
     const checks = await mapPool(jobs, 4, (job) => checkOne(job.user, job.field, job.platform));
     await updateDb((db) => {
       const changed = applyLive(db, checks);
@@ -237,11 +243,5 @@ export async function syncLivePings() {
 }
 
 export function ensureLiveWatch() {
-  const state = (slot.__wwgLive ??= {});
-  if (state.started) return;
-  state.started = true;
   void syncLivePings();
-  setInterval(() => {
-    void syncLivePings();
-  }, 75_000);
 }

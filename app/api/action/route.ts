@@ -1,11 +1,16 @@
 import { applyAction } from "@/lib/actions";
 import { updateDb } from "@/lib/db";
+import { allowAttempt, clientIp, rejectCrossOrigin } from "@/lib/security";
 import { currentUser } from "@/lib/session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
+  const refused = rejectCrossOrigin(request);
+  if (refused) return refused;
+  const allowed = await allowAttempt(`action:${clientIp(request)}`, 90, 60);
+  if (!allowed) return Response.json({ error: "Too many requests. Slow down and try again." }, { status: 429 });
   const { token, user } = await currentUser();
   if (!token || !user) return Response.json({ error: "Log in first." }, { status: 401 });
 
