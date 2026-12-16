@@ -1,16 +1,13 @@
 import { applyAction } from "@/lib/actions";
 import { updateDb } from "@/lib/db";
-import { allowAttempt, clientIp, rejectCrossOrigin } from "@/lib/security";
+import { crossSite } from "@/lib/guard";
 import { currentUser } from "@/lib/session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
-  const refused = rejectCrossOrigin(request);
-  if (refused) return refused;
-  const allowed = await allowAttempt(`action:${clientIp(request)}`, 90, 60);
-  if (!allowed) return Response.json({ error: "Too many requests. Slow down and try again." }, { status: 429 });
+  if (crossSite(request)) return Response.json({ error: "That request was refused." }, { status: 403 });
   const { token, user } = await currentUser();
   if (!token || !user) return Response.json({ error: "Log in first." }, { status: 401 });
 
@@ -27,7 +24,7 @@ export async function POST(request: Request) {
       db.sessions = db.sessions.filter((item) => item.userId !== member.id);
       return { error: "That account is banned.", status: 403 };
     }
-    return applyAction(db, member, body.type as string, payload);
+    return applyAction(db, member, body.type as string, payload, token);
   });
 
   if ("error" in result) {

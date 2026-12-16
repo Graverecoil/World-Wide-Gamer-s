@@ -8,6 +8,48 @@ import { canModerate, canStaffChat, hasFullAccess, isStaff, roleLabel } from "@/
 import { useForum } from "@/components/forum-provider";
 import { PageHead, RankTags, nameColorAttrs } from "@/components/ui";
 
+function PointAdjust({
+  memberId,
+  username,
+  act,
+}: {
+  memberId: string;
+  username: string;
+  act: (type: string, payload?: Record<string, unknown>) => Promise<{ createdId?: string }>;
+}) {
+  const [amount, setAmount] = useState("10");
+  const [pending, setPending] = useState(false);
+
+  async function run(direction: "add" | "remove") {
+    setPending(true);
+    try {
+      await act("adjustPoints", { id: memberId, amount, direction });
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : "Could not update points");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <span className="row">
+      <input
+        className="input points-input"
+        inputMode="numeric"
+        aria-label={`Points to change for ${username}`}
+        value={amount}
+        onChange={(event) => setAmount(event.target.value)}
+      />
+      <button type="button" className="btn btn-primary btn-small" disabled={pending} onClick={() => void run("add")}>
+        Add
+      </button>
+      <button type="button" className="btn btn-ghost btn-small" disabled={pending} onClick={() => void run("remove")}>
+        Remove
+      </button>
+    </span>
+  );
+}
+
 export default function StaffPage() {
   const { user, members, threads, memberRequests, customBoards, act } = useForum();
   const [boardName, setBoardName] = useState("");
@@ -39,6 +81,8 @@ export default function StaffPage() {
 
   const recent = threads.filter((thread) => thread.approved !== false).sort((a, b) => lastActive(b) - lastActive(a)).slice(0, 12);
   const roster = [...members].sort((a, b) => b.points - a.points);
+  const demoIds = new Set(["night", "north", "nova", "harbor", "lina", "vice", "kite", "rookie"]);
+  const hasDemo = members.some((member) => demoIds.has(member.id));
 
   return (
     <div className="wrap stack">
@@ -48,13 +92,18 @@ export default function StaffPage() {
         lede={
           hasFullAccess(user.role)
             ? user.role === "creator"
-              ? "You built the site. You have full permissions, including the owner rank."
-              : "You have full permissions. Pin posts, edit or remove them, set ranks and tags, and decide bans."
+              ? "You are the site creator. You have full permissions, and you choose who gets the Owner rank. Owner has full permissions too."
+              : "You have full permissions. Pin posts, edit or remove them, set ranks and tags, add or remove points, and decide bans."
             : user.role === "admin"
               ? "You can edit and remove threads and comments. Banning or removing a member waits for the owner."
               : "You can use staff chat. Editing, removing, and bans stay with the owner and admins."
         }
       />
+      {hasDemo ? (
+        <p className="alert">
+          Demo accounts are still in this local database. Do not copy this data folder to Netlify. The live database starts empty, and the first page creates your Site Creator account.
+        </p>
+      ) : null}
       <div className="row">
         <Link href="/chat/staff" className="btn btn-primary">
           Open staff chat
@@ -246,6 +295,24 @@ export default function StaffPage() {
               </span>
               <span className="row">
                 <span className="muted">{member.points} pts</span>
+                {user.role === "owner" || user.role === "co-owner" || user.role === "creator" ? (
+                  <PointAdjust memberId={member.id} username={member.username} act={act} />
+                ) : null}
+                {(user.role === "creator" || user.role === "owner") && member.role !== "creator" && member.id !== user.id ? (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-small"
+                    onClick={() => {
+                      const next = window.prompt(`New password for ${member.username}. At least 8 characters.`);
+                      if (!next) return;
+                      void act("setMemberPassword", { id: member.id, password: next }).catch((err: unknown) => {
+                        window.alert(err instanceof Error ? err.message : "Could not set that password");
+                      });
+                    }}
+                  >
+                    Set password
+                  </button>
+                ) : null}
                 {hasFullAccess(user.role) && member.role !== "creator" && member.id !== user.id ? (
                   <>
                     <select

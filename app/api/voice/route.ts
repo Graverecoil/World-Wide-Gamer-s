@@ -1,6 +1,6 @@
 import { readDb, updateDb } from "@/lib/db";
-import { rejectCrossOrigin } from "@/lib/security";
-import { currentUser } from "@/lib/session";
+import { crossSite } from "@/lib/guard";
+import { currentUser, withoutSession } from "@/lib/session";
 import { beatVoice, joinVoice, leaveVoice, renameVoice, signalVoice, voiceDirty, voiceView } from "@/lib/voice";
 
 export const runtime = "nodejs";
@@ -15,8 +15,16 @@ function reply(result: { error?: string; status?: number } | object) {
 }
 
 export async function GET(request: Request) {
+  if (crossSite(request)) return Response.json({ error: "That request was refused." }, { status: 403 });
   const { token, user } = await currentUser();
   if (!token || !user) return Response.json({ error: "Log in first." }, { status: 401 });
+  if (user.banned) {
+    await updateDb((db) => {
+      db.sessions = db.sessions.filter((session) => session.userId !== user.id);
+      return { ok: true };
+    });
+    return withoutSession({ error: "That account is banned." }, 403);
+  }
   const take = new URL(request.url).searchParams.get("take") === "1";
   if (!take) {
     const db = await readDb();
@@ -37,10 +45,16 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const refused = rejectCrossOrigin(request);
-  if (refused) return refused;
+  if (crossSite(request)) return Response.json({ error: "That request was refused." }, { status: 403 });
   const { token, user } = await currentUser();
   if (!token || !user) return Response.json({ error: "Log in first." }, { status: 401 });
+  if (user.banned) {
+    await updateDb((db) => {
+      db.sessions = db.sessions.filter((session) => session.userId !== user.id);
+      return { ok: true };
+    });
+    return withoutSession({ error: "That account is banned." }, 403);
+  }
   const body = (await request.json().catch(() => null)) as {
     op?: unknown;
     room?: unknown;

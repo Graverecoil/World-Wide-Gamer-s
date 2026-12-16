@@ -1,4 +1,6 @@
 import { readClip } from "@/lib/clip-media";
+import { remoteUrlAllowed } from "@/lib/remote";
+import { crossSite } from "@/lib/guard";
 import { currentUser } from "@/lib/session";
 
 export const runtime = "nodejs";
@@ -63,7 +65,7 @@ function youtubeEmbedSrc(html: string) {
 async function youtubeClip(pageUrl: string): Promise<Media | null> {
   const endpoint = `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(pageUrl)}`;
   const res = await fetch(endpoint, { signal: AbortSignal.timeout(8000) });
-  if (!res.ok) return null;
+  if (!res.ok || !remoteUrlAllowed(res.url, ["youtube.com", "youtu.be"])) return null;
   const data = (await res.json()) as { html?: unknown };
   const src = typeof data.html === "string" ? youtubeEmbedSrc(data.html) : "";
   return src ? { mode: "iframe", src } : null;
@@ -74,7 +76,7 @@ async function kickClip(id: string): Promise<Media | null> {
     signal: AbortSignal.timeout(8000),
     headers: { accept: "application/json", "user-agent": UA },
   });
-  if (!res.ok) return null;
+  if (!res.ok || !remoteUrlAllowed(res.url, ["kick.com"])) return null;
   const data = (await res.json()) as { clip?: { video_url?: unknown; clip_url?: unknown; thumbnail_url?: unknown } };
   const src = kickMedia(data.clip?.video_url) || kickMedia(data.clip?.clip_url);
   if (!src) return null;
@@ -125,6 +127,7 @@ async function tiktokShort(start: string): Promise<Media | null> {
 }
 
 export async function GET(request: Request) {
+  if (crossSite(request)) return Response.json({ error: "That request was refused." }, { status: 403 });
   const { user } = await currentUser();
   if (!user || user.banned) return Response.json({ error: "Log in first." }, { status: 401 });
 

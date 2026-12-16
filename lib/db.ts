@@ -1,11 +1,13 @@
-import { randomBytes, scryptSync, timingSafeEqual } from "crypto";
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from "crypto";
+import fs from "fs";
+import path from "path";
 import { EMPTY_CHANNELS } from "@/lib/channels";
+import { usesPostgres, withForumLock } from "@/lib/sql-store";
 import { nameColorValue, VOICE_ROOMS } from "@/lib/constants";
-import { SESSION_MAX_AGE } from "@/lib/security";
-import { supabaseAdmin } from "@/lib/supabase";
 import { canModerate, canStaffChat, hasFullAccess, type ChatMessage, type ClientState, type CustomBoard, type DB, type Role, type StreamChannels, type Thread, type Ticket, type User, type Warning } from "@/lib/types";
 
 const SCRYPT = { N: 16384, r: 8, p: 1 } as const;
+const file = path.join(process.cwd(), "data", "forum.json");
 
 export function nid(prefix: string) {
   return `${prefix}_${randomBytes(6).toString("hex")}`;
@@ -27,6 +29,10 @@ export function verifyPassword(password: string, stored: string) {
 }
 
 export const DUMMY_HASH = hashPassword("wwg-dummy-password");
+
+function seed(): DB {
+  return emptyDb();
+}
 
 function normalizeWarnings(raw: unknown): Warning[] {
   if (!Array.isArray(raw)) return [];
@@ -82,9 +88,92 @@ function normalizeVoiceNames(raw: unknown) {
   return names;
 }
 
-function normalizeRole(role: string | undefined): Role {
-  if (role === "creator" || role === "owner" || role === "co-owner" || role === "admin" || role === "moderator" || role === "member") return role;
-  if (role === "staff") return "moderator";
+function emptyDb(): DB {
+  return {
+    version: 1,
+    users: [],
+    sessions: [],
+    threads: [],
+    messages: [],
+    artworks: [],
+    clips: [],
+    appreciations: [],
+    supports: [],
+    creators: [],
+    livePings: [],
+    voice: [],
+    voiceSignals: [],
+    voiceNames: {},
+    memberRequests: [],
+    warnings: [],
+    tickets: [],
+    customBoards: [],
+  };
+}
+
+function recoveryMarker(current: string) {
+  const next = process.env.WWG_RECOVER_PASSWORD;
+  if (!next || next.length < 8 || next.length > 72) return current;
+  return createHash("sha256").update(next).digest("hex");
+}
+
+function applyCreatorRecovery(db: DB, currentMarker: string) {
+  const marker = recoveryMarker(currentMarker);
+  if (!process.env.WWG_RECOVER_PASSWORD || marker === currentMarker) return { changed: false, marker: currentMarker };
+  const creator = db.users.find((user) => user.role === "creator");
+  if (!creator) return { changed: false, marker: currentMarker };
+  creator.passwordHash = hashPassword(process.env.WWG_RECOVER_PASSWORD);
+  creator.resetTokenHash = "";
+  creator.resetExpires = 0;
+  db.sessions = db.sessions.filter((session) => session.userId !== creator.id);
+  if (!usesPostgres()) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(path.join(path.dirname(file), "recovery.marker"), marker);
+  }
+  return { changed: true, marker };
+}
+
+function fileRecoveryMarker() {
+  const markerFile = path.join(path.dirname(file), "recovery.marker");
+  return fs.existsSync(markerFile) ? fs.readFileSync(markerFile, "utf8") : "";
+}
+
+function writeDb(db: DB) {
+  const dir = path.dirname(file);
+  fs.mkdirSync(dir, { recursive: true });
+  const tmp = `${file}.${process.pid}.tmp`;
+  const bak = `${file}.bak`;
+  fs.writeFileSync(tmp, JSON.stringify(db));
+  if (fs.existsSync(file)) fs.copyFileSync(file, bak);
+  if (fs.existsSync(file)) fs.rmSync(file);
+  try {
+    fs.renameSync(tmp, file);
+  } catch {
+    fs.copyFileSync(tmp, file);
+    fs.rmSync(tmp, { force: true });
+  }
+}
+
+function readRaw(): Partial<DB> | null {
+  for (const candidate of [file, `${file}.bak`]) {
+    if (!fs.existsSync(candidate)) continue;
+    try {
+      return JSON.parse(fs.readFileSync(candidate, "utf8")) as Partial<DB>;
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
+function normalizeRole(role: string | undefined, id: string, username: string): Role {
+  if (role === "creator") return "creator";
+  if (role === "owner" || role === "co-owner" || role === "admin" || role === "moderator" || role === "member") return role;
+  if (role === "staff") {
+    if (id === "night" || username.toLowerCase() === "nightwatch") return "owner";
+    if (id === "north" || username.toLowerCase() === "northdesk") return "admin";
+    return "moderator";
+  }
   return "member";
 }
 
@@ -105,7 +194,7 @@ function normalize(raw: Partial<DB>): DB {
     version: 1,
     users: users.map((user) => ({
       ...user,
-      role: normalizeRole(user.role),
+      role: normalizeRole(user.role, user.id, user.username ?? ""),
       banned: user.banned === true,
       streamer: user.streamer === true,
       recruiter: user.recruiter === true,
@@ -124,8 +213,7 @@ function normalize(raw: Partial<DB>): DB {
         tiktok: user.channels?.tiktok ?? "",
       } satisfies StreamChannels,
     })),
-    sessions: (raw.sessions ?? []).filter((session) => session.createdAt > Date.now() - SESSION_MAX_AGE),
-    liveCheckedAt: typeof raw.liveCheckedAt === "number" ? raw.liveCheckedAt : 0,
+    sessions: raw.sessions ?? [],
     threads: (raw.threads ?? []).map((thread) => ({ ...thread, approved: thread.approved !== false })),
     messages: raw.messages ?? [],
     artworks: raw.artworks ?? [],
@@ -141,6 +229,7 @@ function normalize(raw: Partial<DB>): DB {
     warnings: normalizeWarnings(raw.warnings),
     tickets: normalizeTickets(raw.tickets),
     customBoards: normalizeCustomBoards(raw.customBoards),
+    liveCheckedAt: typeof raw.liveCheckedAt === "number" ? raw.liveCheckedAt : 0,
   };
 }
 
@@ -168,77 +257,70 @@ function normalizeCustomBoards(raw: unknown): CustomBoard[] {
   });
 }
 
-function emptyDb(): DB {
-  return {
-    version: 1,
-    users: [],
-    sessions: [],
-    threads: [],
-    messages: [],
-    artworks: [],
-    clips: [],
-    appreciations: [],
-    supports: [],
-    creators: [],
-    livePings: [],
-    voice: [],
-    voiceSignals: [],
-    voiceNames: {},
-    memberRequests: [],
-    warnings: [],
-    tickets: [],
-    customBoards: [],
-    liveCheckedAt: 0,
-  };
+function finishRead(raw: Partial<DB>, marker: string) {
+  const db = normalize(raw);
+  const recovery = applyCreatorRecovery(db, marker);
+  const changed =
+    recovery.changed ||
+    (raw.users ?? []).some(
+      (user, index) => user.role !== db.users[index]?.role || (user.streamer === true) !== (db.users[index]?.streamer === true),
+    );
+  return { db, changed, marker: recovery.marker };
 }
 
-async function loadForum(): Promise<{ revision: number; db: DB }> {
-  const { data, error } = await supabaseAdmin().from("forum_state").select("revision, document").eq("id", 1).maybeSingle();
-  if (error) throw new Error("Could not read the forum.");
-  if (!data) return { revision: 0, db: emptyDb() };
-  const document = data.document;
-  if (!document || typeof document !== "object") return { revision: data.revision, db: emptyDb() };
-  return { revision: data.revision, db: normalize(document as Partial<DB>) };
-}
-
-async function saveForum(revision: number, db: DB) {
-  db.sessions = db.sessions.filter((session) => session.createdAt > Date.now() - SESSION_MAX_AGE);
-  const { error } = await supabaseAdmin().rpc("forum_write", {
-    expected_revision: revision,
-    next_document: db,
-  });
-  if (error) {
-    if (error.message.includes("forum_conflict")) {
-      const conflict = new Error("forum_conflict");
-      conflict.name = "ForumConflict";
-      throw conflict;
-    }
-    throw new Error("Could not save the forum.");
+function readDbFile(): DB {
+  if (!fs.existsSync(file) && !fs.existsSync(`${file}.bak`)) {
+    const db = process.env.WWG_DEMO === "1" ? seed() : emptyDb();
+    writeDb(db);
+    return db;
   }
+  const raw = readRaw();
+  if (!raw) throw new Error("The forum database could not be read. Restore data/forum.json.bak and start again.");
+  const ready = finishRead(raw, fileRecoveryMarker());
+  if (ready.changed) writeDb(ready.db);
+  return ready.db;
+}
+
+function shouldWrite(result: object) {
+  const failed = "error" in result && Boolean((result as { error?: string }).error);
+  const skip = "skipWrite" in result && Boolean((result as { skipWrite?: boolean }).skipWrite);
+  return !failed && !skip;
 }
 
 export async function readDb(): Promise<DB> {
-  const loaded = await loadForum();
-  return loaded.db;
+  if (!usesPostgres()) return readDbFile();
+  return withForumLock(async (state) => {
+    const ready = finishRead(state.doc, state.marker);
+    return { result: ready.db, doc: ready.changed ? ready.db : undefined, marker: ready.changed ? ready.marker : undefined };
+  });
 }
 
-export async function updateDb<T extends object>(fn: (db: DB) => T): Promise<T> {
-  let lastError: unknown;
-  for (let attempt = 0; attempt < 5; attempt += 1) {
-    const loaded = await loadForum();
-    const result = fn(loaded.db);
-    const failed = "error" in result && Boolean((result as { error?: string }).error);
-    const skip = "skipWrite" in result && Boolean((result as { skipWrite?: boolean }).skipWrite);
-    if (failed || skip) return result;
-    try {
-      await saveForum(loaded.revision, loaded.db);
-      return result;
-    } catch (error) {
-      lastError = error;
-      if (!(error instanceof Error) || error.name !== "ForumConflict") throw error;
-    }
+export async function needsSetup() {
+  return (await readDb()).users.length === 0;
+}
+
+let queue: Promise<void> = Promise.resolve();
+
+export function updateDb<T extends object>(fn: (db: DB) => T): Promise<T> {
+  if (usesPostgres()) {
+    return withForumLock(async (state) => {
+      const ready = finishRead(state.doc, state.marker);
+      const result = fn(ready.db);
+      const write = shouldWrite(result);
+      return { result, doc: write ? ready.db : undefined, marker: write ? ready.marker : undefined };
+    });
   }
-  throw lastError instanceof Error ? lastError : new Error("Could not save the forum.");
+  const run = queue.then(() => {
+    const db = readDbFile();
+    const result = fn(db);
+    if (shouldWrite(result)) writeDb(db);
+    return result;
+  });
+  queue = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
 }
 
 export function emptyState(): ClientState {

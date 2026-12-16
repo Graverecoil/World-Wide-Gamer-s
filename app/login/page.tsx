@@ -17,7 +17,13 @@ export default function LoginPage() {
 
   useEffect(() => {
     document.title = "Log in · World Wide Gamers";
-  }, []);
+    void fetch("/api/setup")
+      .then((response) => response.json())
+      .then((data: { needed?: boolean }) => {
+        if (data.needed) router.replace("/setup");
+      })
+      .catch(() => undefined);
+  }, [router]);
 
   useEffect(() => {
     if (!loading && user) router.replace("/lounge");
@@ -63,6 +69,9 @@ export default function LoginPage() {
           </button>
           <p className="muted">
             New here? <Link href="/signup">Create an account</Link>. Read the <Link href="/rules">rules</Link> first.
+          </p>
+          <p className="muted">
+            <Link href="/forgot">Forgot your password?</Link>
           </p>
         </form>
       </main>

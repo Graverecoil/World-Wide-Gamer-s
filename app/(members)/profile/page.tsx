@@ -17,8 +17,12 @@ export default function ProfilePage() {
   const [tiktok, setTiktok] = useState(user?.channels?.tiktok ?? "");
   const [error, setError] = useState("");
   const [channelError, setChannelError] = useState("");
+  const [passwordError, setPasswordError] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [nextPassword, setNextPassword] = useState("");
   const [pending, setPending] = useState(false);
   const [channelPending, setChannelPending] = useState(false);
+  const [passwordPending, setPasswordPending] = useState(false);
   if (!user) return null;
 
   const mine = threads.filter((thread) => thread.authorId === user.id).sort((a, b) => b.createdAt - a.createdAt);
@@ -86,6 +90,40 @@ export default function ProfilePage() {
           </Link>
         </div>
       </section>
+      <form
+        className="panel panel-pad stack"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          setPasswordError("");
+          setPasswordPending(true);
+          try {
+            await act("changePassword", { current: currentPassword, next: nextPassword });
+            setCurrentPassword("");
+            setNextPassword("");
+          } catch (err) {
+            setPasswordError(err instanceof Error ? err.message : "Could not update the password");
+          } finally {
+            setPasswordPending(false);
+          }
+        }}
+      >
+        <h2>Password</h2>
+        <p className="muted">Changing it signs out every other session on this account.</p>
+        {passwordError ? <p className="alert">{passwordError}</p> : null}
+        <div className="form-grid two">
+          <label className="field">
+            Current password
+            <input className="input" type="password" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} required />
+          </label>
+          <label className="field">
+            New password
+            <input className="input" type="password" autoComplete="new-password" minLength={8} value={nextPassword} onChange={(event) => setNextPassword(event.target.value)} required />
+          </label>
+        </div>
+        <button className="btn btn-primary" type="submit" disabled={passwordPending}>
+          {passwordPending ? "Saving…" : "Update password"}
+        </button>
+      </form>
       <form
         className="panel panel-pad stack"
         onSubmit={async (event) => {

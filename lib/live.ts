@@ -1,9 +1,11 @@
 import { channelUrl } from "@/lib/channels";
 import { POINTS } from "@/lib/constants";
 import { readDb, updateDb } from "@/lib/db";
+import { remoteUrlAllowed } from "@/lib/remote";
 import type { DB, LivePing, LivePlatform, StreamChannels, User } from "@/lib/types";
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const LIVE_HOSTS = ["ivr.fi", "kick.com", "youtube.com", "youtu.be", "tiktok.com"];
 type Status = "live" | "offline" | "unknown";
 
 type Check = {
@@ -16,7 +18,7 @@ type Check = {
   url: string;
 };
 
-const slot = globalThis as { __wwgLive?: { running?: boolean } };
+const slot = globalThis as { __wwgLive?: { started?: boolean; running?: boolean } };
 
 function dayKey() {
   return new Date().toISOString().slice(0, 10);
@@ -37,6 +39,7 @@ async function getText(url: string, headers: Record<string, string> = {}) {
     redirect: "follow",
     signal: AbortSignal.timeout(12000),
   });
+  if (!remoteUrlAllowed(response.url, LIVE_HOSTS)) return { ok: false, status: 0, text: "" };
   return { ok: response.ok, status: response.status, text: await response.text() };
 }
 
@@ -221,14 +224,14 @@ function applyLive(db: DB, checks: Check[]) {
 export async function syncLivePings() {
   const state = (slot.__wwgLive ??= {});
   if (state.running) return;
+  const gate = await updateDb((db) => {
+    if (Date.now() - (db.liveCheckedAt ?? 0) < 75_000) return { skipWrite: true, due: false };
+    db.liveCheckedAt = Date.now();
+    return { ok: true, due: true };
+  });
+  if (!("due" in gate) || !gate.due) return;
   state.running = true;
   try {
-    const gate = await updateDb((db) => {
-      if (Date.now() - (db.liveCheckedAt ?? 0) < 75_000) return { skipWrite: true, fresh: true };
-      db.liveCheckedAt = Date.now();
-      return { fresh: false };
-    });
-    if ("fresh" in gate && gate.fresh) return;
     const jobs = targets(await readDb());
     const checks = await mapPool(jobs, 4, (job) => checkOne(job.user, job.field, job.platform));
     await updateDb((db) => {
@@ -242,6 +245,12 @@ export async function syncLivePings() {
   }
 }
 
-export function ensureLiveWatch() {
+export async function ensureLiveWatch() {
+  const state = (slot.__wwgLive ??= {});
+  if (state.started) return;
+  state.started = true;
   void syncLivePings();
+  setInterval(() => {
+    void syncLivePings();
+  }, 75_000);
 }
