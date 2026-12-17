@@ -18,11 +18,15 @@ export default function ProfilePage() {
   const [error, setError] = useState("");
   const [channelError, setChannelError] = useState("");
   const [passwordError, setPasswordError] = useState("");
+  const [emailError, setEmailError] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [nextPassword, setNextPassword] = useState("");
+  const [emailPassword, setEmailPassword] = useState("");
+  const [nextEmail, setNextEmail] = useState(user?.email ?? "");
   const [pending, setPending] = useState(false);
   const [channelPending, setChannelPending] = useState(false);
   const [passwordPending, setPasswordPending] = useState(false);
+  const [emailPending, setEmailPending] = useState(false);
   if (!user) return null;
 
   const mine = threads.filter((thread) => thread.authorId === user.id).sort((a, b) => b.createdAt - a.createdAt);
@@ -94,6 +98,39 @@ export default function ProfilePage() {
         className="panel panel-pad stack"
         onSubmit={async (event) => {
           event.preventDefault();
+          setEmailError("");
+          setEmailPending(true);
+          try {
+            await act("changeEmail", { current: emailPassword, email: nextEmail });
+            setEmailPassword("");
+          } catch (err) {
+            setEmailError(err instanceof Error ? err.message : "Could not update the email");
+          } finally {
+            setEmailPending(false);
+          }
+        }}
+      >
+        <h2>Email</h2>
+        <p className="muted">Enter your current password to change the email on this account.</p>
+        {emailError ? <p className="alert">{emailError}</p> : null}
+        <div className="form-grid two">
+          <label className="field">
+            Current password
+            <input className="input" type="password" autoComplete="current-password" value={emailPassword} onChange={(event) => setEmailPassword(event.target.value)} required />
+          </label>
+          <label className="field">
+            New email
+            <input className="input" type="email" autoComplete="email" value={nextEmail} onChange={(event) => setNextEmail(event.target.value)} required />
+          </label>
+        </div>
+        <button className="btn btn-primary" type="submit" disabled={emailPending}>
+          {emailPending ? "Saving…" : "Update email"}
+        </button>
+      </form>
+      <form
+        className="panel panel-pad stack"
+        onSubmit={async (event) => {
+          event.preventDefault();
           setPasswordError("");
           setPasswordPending(true);
           try {
@@ -108,7 +145,7 @@ export default function ProfilePage() {
         }}
       >
         <h2>Password</h2>
-        <p className="muted">Changing it signs out every other session on this account.</p>
+        <p className="muted">Enter your current password. Changing it signs out every other session on this account.</p>
         {passwordError ? <p className="alert">{passwordError}</p> : null}
         <div className="form-grid two">
           <label className="field">

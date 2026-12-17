@@ -23,13 +23,7 @@ export default function SignupPage() {
 
   useEffect(() => {
     document.title = "Join · World Wide Gamers";
-    void fetch("/api/setup")
-      .then((response) => response.json())
-      .then((data: { needed?: boolean }) => {
-        if (data.needed) router.replace("/setup");
-      })
-      .catch(() => undefined);
-  }, [router]);
+  }, []);
 
   useEffect(() => {
     if (!loading && user) router.replace("/lounge");

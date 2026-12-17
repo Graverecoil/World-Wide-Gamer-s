@@ -22,7 +22,6 @@ export async function POST(request: Request) {
   if (!body) return Response.json({ error: "Bad request." }, { status: 400 });
 
   const result = await updateDb((db) => {
-    if (db.users.length === 0) return { error: "Create the site creator account first." };
     const username = typeof body.username === "string" ? body.username.trim() : "";
     const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
     const password = typeof body.password === "string" ? body.password : "";

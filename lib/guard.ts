@@ -1,7 +1,4 @@
-import fs from "fs";
-import path from "path";
-import { usesDatabase } from "@/lib/runtime-config";
-import { withGuard, type GuardDoc } from "@/lib/store";
+import { prisma } from "@/lib/prisma";
 
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_LIMIT = 8;
@@ -12,51 +9,6 @@ const SIGNUP_LIMIT = 80;
 const MAIL_WINDOW_MS = 15 * 60 * 1000;
 const FORGOT_LIMIT = 5;
 const RESET_LIMIT = 10;
-const SETUP_LIMIT = 8;
-const guardFile = path.join(process.cwd(), "data", "auth-guard.json");
-
-type Bucket = { count: number; reset: number };
-
-const loginFails = new Map<string, Bucket>();
-const signupHits: Bucket = { count: 0, reset: 0 };
-let loaded = false;
-
-function fresh(bucket: Bucket | undefined, now: number) {
-  return !bucket || bucket.reset <= now;
-}
-
-function ensure() {
-  if (loaded) return;
-  loaded = true;
-  try {
-    const raw = JSON.parse(fs.readFileSync(guardFile, "utf8")) as { login?: [string, Bucket][]; signup?: Bucket };
-    for (const [key, bucket] of raw.login ?? []) {
-      if (bucket && bucket.reset > Date.now()) loginFails.set(key, bucket);
-    }
-    if (raw.signup && raw.signup.reset > Date.now()) {
-      signupHits.count = raw.signup.count;
-      signupHits.reset = raw.signup.reset;
-    }
-  } catch {
-    // A missing guard file means no recent attempts.
-  }
-}
-
-function save() {
-  const dir = path.dirname(guardFile);
-  fs.mkdirSync(dir, { recursive: true });
-  const now = Date.now();
-  const login = [...loginFails.entries()].filter(([, bucket]) => bucket.reset > now);
-  const tmp = `${guardFile}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify({ login, signup: signupHits }));
-  if (fs.existsSync(guardFile)) fs.rmSync(guardFile);
-  try {
-    fs.renameSync(tmp, guardFile);
-  } catch {
-    fs.copyFileSync(tmp, guardFile);
-    fs.rmSync(tmp, { force: true });
-  }
-}
 
 function isIp(value: string) {
   return /^[0-9a-f.:]+$/i.test(value) && value.length <= 64;
@@ -74,97 +26,53 @@ function pairKey(ip: string, name: string) {
   return `login:${ip}:${name}`;
 }
 
-function over(doc: GuardDoc, key: string, limit: number, now = Date.now()) {
-  const row = doc.login.find(([name]) => name === key);
-  return !!row && row[1].reset > now && row[1].count >= limit;
+async function over(key: string, limit: number, now = Date.now()) {
+  const row = await prisma.authLimit.findUnique({ where: { key } });
+  return !!row && Number(row.resetAt) > now && row.count >= limit;
 }
 
-function bump(doc: GuardDoc, key: string, windowMs: number, now: number) {
-  doc.login = doc.login.filter(([, bucket]) => bucket.reset > now);
-  const row = doc.login.find(([item]) => item === key);
-  if (!row) {
-    doc.login.push([key, { count: 1, reset: now + windowMs }]);
-    if (doc.login.length > 500) doc.login = doc.login.slice(-500);
+async function bump(key: string, windowMs: number, now: number) {
+  const resetAt = BigInt(now + windowMs);
+  const row = await prisma.authLimit.findUnique({ where: { key } });
+  if (!row || Number(row.resetAt) <= now) {
+    await prisma.authLimit.upsert({
+      where: { key },
+      create: { key, count: 1, resetAt },
+      update: { count: 1, resetAt },
+    });
     return 1;
   }
-  row[1].count += 1;
-  return row[1].count;
-}
-
-function mapOver(key: string, limit: number, now = Date.now()) {
-  const row = loginFails.get(key);
-  return !!row && row.reset > now && row.count >= limit;
-}
-
-function mapBump(key: string, windowMs: number, now: number) {
-  const row = loginFails.get(key);
-  if (fresh(row, now)) loginFails.set(key, { count: 1, reset: now + windowMs });
-  else row!.count += 1;
-  if (loginFails.size > 500) {
-    for (const [item, bucket] of loginFails) {
-      if (bucket.reset <= now) loginFails.delete(item);
-    }
-  }
+  const next = await prisma.authLimit.update({ where: { key }, data: { count: { increment: 1 } } });
+  return next.count;
 }
 
 export async function loginLimited(name: string, ip: string) {
   const key = name.trim().toLowerCase();
   const pair = key ? pairKey(ip, key) : "";
   const spray = `spray:${ip}`;
-  if (usesDatabase()) return withGuard((doc) => over(doc, spray, LOGIN_IP_LIMIT) || (pair ? over(doc, pair, LOGIN_LIMIT) : false));
-  ensure();
-  return mapOver(spray, LOGIN_IP_LIMIT) || (pair ? mapOver(pair, LOGIN_LIMIT) : false);
+  if (await over(spray, LOGIN_IP_LIMIT)) return true;
+  return pair ? over(pair, LOGIN_LIMIT) : false;
 }
 
 export async function noteLoginFailure(name: string, ip: string) {
   const key = name.trim().toLowerCase();
   const now = Date.now();
   const pair = key ? pairKey(ip, key) : "";
-  const spray = `spray:${ip}`;
-  if (usesDatabase()) {
-    await withGuard((doc) => {
-      if (pair) bump(doc, pair, LOGIN_WINDOW_MS, now);
-      bump(doc, spray, LOGIN_WINDOW_MS, now);
-    });
-    return;
-  }
-  ensure();
-  if (pair) mapBump(pair, LOGIN_WINDOW_MS, now);
-  mapBump(spray, LOGIN_WINDOW_MS, now);
-  save();
+  if (pair) await bump(pair, LOGIN_WINDOW_MS, now);
+  await bump(`spray:${ip}`, LOGIN_WINDOW_MS, now);
 }
 
 export async function noteLoginSuccess(name: string, ip: string) {
   const key = name.trim().toLowerCase();
   if (!key) return;
-  const pair = pairKey(ip, key);
-  if (usesDatabase()) {
-    await withGuard((doc) => {
-      doc.login = doc.login.filter(([item]) => item !== pair);
-    });
-    return;
-  }
-  ensure();
-  if (!loginFails.has(pair)) return;
-  loginFails.delete(pair);
-  save();
+  await prisma.authLimit.deleteMany({ where: { key: pairKey(ip, key) } });
 }
 
 async function addressLimited(prefix: string, ip: string, limit: number, windowMs: number) {
   const key = `${prefix}:${ip}`;
   const now = Date.now();
-  if (usesDatabase()) {
-    return withGuard((doc) => {
-      if (over(doc, key, limit, now)) return true;
-      return bump(doc, key, windowMs, now) > limit;
-    });
-  }
-  ensure();
-  if (mapOver(key, limit, now)) return true;
-  mapBump(key, windowMs, now);
-  save();
-  const row = loginFails.get(key);
-  return !!row && row.count > limit;
+  if (await over(key, limit, now)) return true;
+  return (await bump(key, windowMs, now)) > limit;
 }
 
 export function forgotLimited(ip: string) {
@@ -175,31 +83,13 @@ export function resetLimited(ip: string) {
   return addressLimited("reset", ip, RESET_LIMIT, MAIL_WINDOW_MS);
 }
 
-export function setupLimited(ip: string) {
-  return addressLimited("setup", ip, SETUP_LIMIT, MAIL_WINDOW_MS);
-}
-
 export async function signupLimited(ip: string) {
   const now = Date.now();
   const key = `signup:${ip}`;
-  if (usesDatabase()) {
-    return withGuard((doc) => {
-      if (over(doc, key, SIGNUP_IP_LIMIT, now) || (doc.signup.reset > now && doc.signup.count >= SIGNUP_LIMIT)) return true;
-      if (doc.signup.reset <= now) doc.signup = { count: 1, reset: now + SIGNUP_WINDOW_MS };
-      else doc.signup.count += 1;
-      return bump(doc, key, SIGNUP_WINDOW_MS, now) > SIGNUP_IP_LIMIT || doc.signup.count > SIGNUP_LIMIT;
-    });
-  }
-  ensure();
-  if (mapOver(key, SIGNUP_IP_LIMIT, now) || (!fresh(signupHits, now) && signupHits.count >= SIGNUP_LIMIT)) return true;
-  if (fresh(signupHits, now)) {
-    signupHits.count = 1;
-    signupHits.reset = now + SIGNUP_WINDOW_MS;
-  } else signupHits.count += 1;
-  mapBump(key, SIGNUP_WINDOW_MS, now);
-  save();
-  const row = loginFails.get(key);
-  return (!!row && row.count > SIGNUP_IP_LIMIT) || signupHits.count > SIGNUP_LIMIT;
+  if ((await over(key, SIGNUP_IP_LIMIT, now)) || (await over("signup:all", SIGNUP_LIMIT, now))) return true;
+  const globalCount = await bump("signup:all", SIGNUP_WINDOW_MS, now);
+  const ipCount = await bump(key, SIGNUP_WINDOW_MS, now);
+  return ipCount > SIGNUP_IP_LIMIT || globalCount > SIGNUP_LIMIT;
 }
 
 function requestHost(request: Request) {

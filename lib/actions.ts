@@ -5,7 +5,7 @@ import { creatorIsUser, isStreamer } from "@/lib/people";
 import { canModerate, canStaffChat, hasFullAccess, type ClientState, type CustomBoard, type DB, type Role, type User } from "@/lib/types";
 import { hasSwear } from "@/lib/language";
 import { clipPostError, normalizeClipInput } from "@/lib/clip-media";
-import { clean, cleanBlock, parseImage, safeHttpUrl, USERNAME } from "@/lib/validate";
+import { clean, cleanBlock, EMAIL, parseImage, safeHttpUrl, USERNAME } from "@/lib/validate";
 
 const DAY = 86400_000;
 
@@ -72,7 +72,7 @@ function applySwear(user: User, ...parts: string[]) {
 }
 
 export function applyAction(db: DB, user: User, type: string, payload: Record<string, unknown>, token = ""): Fail | Ok {
-  if (!user.rulesAcceptedAt && type !== "acceptRules" && type !== "changePassword") {
+  if (!user.rulesAcceptedAt && type !== "acceptRules" && type !== "changePassword" && type !== "changeEmail") {
     return fail("Read the rules and agree before you use the forum.", 403);
   }
   switch (type) {
@@ -385,6 +385,16 @@ export function applyAction(db: DB, user: User, type: string, payload: Record<st
       user.resetExpires = 0;
       db.sessions = db.sessions.filter((session) => session.userId !== user.id || session.token === token);
       return ok(db, user.id, "Password updated. Other sessions were signed out.");
+    }
+    case "changeEmail": {
+      const current = typeof payload.current === "string" ? payload.current : "";
+      const email = typeof payload.email === "string" ? payload.email.trim().toLowerCase() : "";
+      if (!verifyPassword(current, user.passwordHash)) return fail("Current password is wrong.");
+      if (!EMAIL.test(email)) return fail("Enter a valid email.");
+      if (db.users.some((member) => member.id !== user.id && member.email === email)) return fail("That email is already registered.");
+      if (email === user.email) return fail("That is already your email.");
+      user.email = email;
+      return ok(db, user.id, "Email updated.");
     }
     case "setMemberPassword": {
       if (user.role !== "creator" && user.role !== "owner") return fail("Only the site creator or an owner can set a member password.", 403);

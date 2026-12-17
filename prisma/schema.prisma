@@ -1,0 +1,295 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("SUPABASE_URL")
+  directUrl = env("SUPABASE_URL")
+}
+
+model SiteMeta {
+  id             Int    @id
+  liveCheckedAt  BigInt @default(0) @map("live_checked_at")
+  recoveryMarker String @default("") @map("recovery_marker")
+
+  @@map("site_meta")
+}
+
+model User {
+  id              String   @id
+  username        String   @unique
+  email           String   @unique
+  passwordHash    String   @map("password_hash")
+  role            String
+  streamer        Boolean  @default(false)
+  recruiter       Boolean  @default(false)
+  headAdmin       Boolean  @default(false) @map("head_admin")
+  eventOrganiser  Boolean  @default(false) @map("event_organiser")
+  vip             Boolean  @default(false)
+  points          Int      @default(0)
+  badges          String[] @default([])
+  nameColor       String   @default("") @map("name_color")
+  nameColor2      String   @default("") @map("name_color_2")
+  nameAnimate     Boolean  @default(false) @map("name_animate")
+  title           String   @default("")
+  bio             String   @default("")
+  joinedAt        BigInt   @map("joined_at")
+  chatDay         String   @default("") @map("chat_day")
+  chatEarned      Int      @default(0) @map("chat_earned")
+  liveDay         String   @default("") @map("live_day")
+  twitch          String   @default("")
+  kick            String   @default("")
+  youtube         String   @default("")
+  tiktok          String   @default("")
+  banned          Boolean  @default(false)
+  rulesAcceptedAt BigInt   @default(0) @map("rules_accepted_at")
+  resetTokenHash  String   @default("") @map("reset_token_hash")
+  resetExpires    BigInt   @default(0) @map("reset_expires")
+
+  @@map("users")
+}
+
+model Session {
+  token     String @id
+  userId    String @map("user_id")
+  createdAt BigInt @map("created_at")
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model Thread {
+  id        String  @id
+  board     String
+  title     String
+  body      String
+  authorId  String  @map("author_id")
+  createdAt BigInt  @map("created_at")
+  pinned    Boolean @default(false)
+  approved  Boolean @default(true)
+
+  @@index([board])
+  @@index([authorId])
+  @@map("threads")
+}
+
+model Reply {
+  id        String @id
+  threadId  String @map("thread_id")
+  authorId  String @map("author_id")
+  body      String
+  createdAt BigInt @map("created_at")
+
+  @@index([threadId])
+  @@map("replies")
+}
+
+model ChatMessage {
+  id        String @id
+  room      String
+  authorId  String @map("author_id")
+  body      String
+  createdAt BigInt @map("created_at")
+
+  @@index([room])
+  @@map("chat_messages")
+}
+
+model Artwork {
+  id        String @id
+  authorId  String @map("author_id")
+  title     String
+  caption   String
+  image     String
+  createdAt BigInt @map("created_at")
+
+  @@index([authorId])
+  @@map("artworks")
+}
+
+model ArtworkLike {
+  artworkId String @map("artwork_id")
+  userId    String @map("user_id")
+
+  @@id([artworkId, userId])
+  @@map("artwork_likes")
+}
+
+model Clip {
+  id        String @id
+  authorId  String @map("author_id")
+  title     String
+  game      String
+  url       String
+  caption   String
+  createdAt BigInt @map("created_at")
+
+  @@index([authorId])
+  @@map("clips")
+}
+
+model ClipLike {
+  clipId String @map("clip_id")
+  userId String @map("user_id")
+
+  @@id([clipId, userId])
+  @@map("clip_likes")
+}
+
+model Appreciation {
+  id        String @id
+  fromId    String @map("from_id")
+  toId      String @default("") @map("to_id")
+  toName    String @map("to_name")
+  message   String
+  createdAt BigInt @map("created_at")
+
+  @@index([fromId])
+  @@map("appreciations")
+}
+
+model SupportNote {
+  id        String @id
+  fromId    String @map("from_id")
+  creatorId String @map("creator_id")
+  message   String
+  createdAt BigInt @map("created_at")
+
+  @@index([creatorId])
+  @@map("support_notes")
+}
+
+model Creator {
+  id          String  @id
+  name        String
+  platform    String
+  handle      String
+  focus       String
+  blurb       String
+  schedule    String
+  link        String
+  official    Boolean @default(false)
+  nominatedBy String  @default("") @map("nominated_by")
+  userId      String  @default("") @map("user_id")
+
+  @@map("creators")
+}
+
+model CreatorSupport {
+  creatorId String @map("creator_id")
+  userId    String @map("user_id")
+
+  @@id([creatorId, userId])
+  @@map("creator_supports")
+}
+
+model LivePing {
+  id        String  @id
+  userId    String  @map("user_id")
+  title     String
+  url       String
+  createdAt BigInt  @map("created_at")
+  auto      Boolean @default(false)
+  platform  String  @default("")
+
+  @@index([userId])
+  @@map("live_pings")
+}
+
+model VoiceSeat {
+  userId String  @id @map("user_id")
+  room   String
+  muted  Boolean @default(false)
+  seenAt BigInt  @map("seen_at")
+
+  @@index([room])
+  @@map("voice_seats")
+}
+
+model VoiceSignal {
+  id        String @id
+  room      String
+  fromId    String @map("from_id")
+  toId      String @map("to_id")
+  data      String
+  createdAt BigInt @map("created_at")
+
+  @@index([toId])
+  @@map("voice_signals")
+}
+
+model VoiceRoomName {
+  slug String @id
+  name String
+
+  @@map("voice_room_names")
+}
+
+model MemberRequest {
+  id        String @id
+  kind      String
+  targetId  String @map("target_id")
+  fromId    String @map("from_id")
+  reason    String
+  createdAt BigInt @map("created_at")
+
+  @@index([targetId])
+  @@map("member_requests")
+}
+
+model Warning {
+  id        String @id
+  userId    String @map("user_id")
+  reason    String
+  fromId    String @map("from_id")
+  createdAt BigInt @map("created_at")
+  seenAt    BigInt @default(0) @map("seen_at")
+
+  @@index([userId])
+  @@map("warnings")
+}
+
+model Ticket {
+  id        String @id
+  authorId  String @map("author_id")
+  subject   String
+  body      String
+  status    String
+  createdAt BigInt @map("created_at")
+
+  @@index([authorId])
+  @@map("tickets")
+}
+
+model TicketReply {
+  id        String @id
+  ticketId  String @map("ticket_id")
+  authorId  String @map("author_id")
+  body      String
+  createdAt BigInt @map("created_at")
+
+  @@index([ticketId])
+  @@map("ticket_replies")
+}
+
+model CustomBoard {
+  slug      String @id
+  name      String
+  short     String
+  blurb     String
+  tone      String
+  place     String
+  createdAt BigInt @map("created_at")
+
+  @@map("custom_boards")
+}
+
+model AuthLimit {
+  key     String @id
+  count   Int
+  resetAt BigInt @map("reset_at")
+
+  @@map("auth_limits")
+}

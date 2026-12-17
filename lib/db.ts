@@ -1,14 +1,11 @@
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "crypto";
-import fs from "fs";
-import path from "path";
 import { EMPTY_CHANNELS } from "@/lib/channels";
-import { assertProductionConfig, usesDatabase } from "@/lib/runtime-config";
-import { withForumLock } from "@/lib/store";
+import { assertProductionConfig } from "@/lib/runtime-config";
+import { withForum } from "@/lib/persist";
 import { nameColorValue, VOICE_ROOMS } from "@/lib/constants";
 import { canModerate, canStaffChat, hasFullAccess, type ChatMessage, type ClientState, type CustomBoard, type DB, type Role, type StreamChannels, type Thread, type Ticket, type User, type Warning } from "@/lib/types";
 
 const SCRYPT = { N: 16384, r: 8, p: 1 } as const;
-const file = path.join(process.cwd(), "data", "forum.json");
 
 export function nid(prefix: string) {
   return `${prefix}_${randomBytes(6).toString("hex")}`;
@@ -30,10 +27,6 @@ export function verifyPassword(password: string, stored: string) {
 }
 
 export const DUMMY_HASH = hashPassword("wwg-dummy-password");
-
-function seed(): DB {
-  return emptyDb();
-}
 
 function normalizeWarnings(raw: unknown): Warning[] {
   if (!Array.isArray(raw)) return [];
@@ -89,29 +82,6 @@ function normalizeVoiceNames(raw: unknown) {
   return names;
 }
 
-function emptyDb(): DB {
-  return {
-    version: 1,
-    users: [],
-    sessions: [],
-    threads: [],
-    messages: [],
-    artworks: [],
-    clips: [],
-    appreciations: [],
-    supports: [],
-    creators: [],
-    livePings: [],
-    voice: [],
-    voiceSignals: [],
-    voiceNames: {},
-    memberRequests: [],
-    warnings: [],
-    tickets: [],
-    customBoards: [],
-  };
-}
-
 function recoveryMarker(current: string) {
   const next = process.env.WWG_RECOVER_PASSWORD;
   if (!next || next.length < 8 || next.length > 72) return current;
@@ -127,44 +97,7 @@ function applyCreatorRecovery(db: DB, currentMarker: string) {
   creator.resetTokenHash = "";
   creator.resetExpires = 0;
   db.sessions = db.sessions.filter((session) => session.userId !== creator.id);
-  if (!usesDatabase()) {
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(path.join(path.dirname(file), "recovery.marker"), marker);
-  }
   return { changed: true, marker };
-}
-
-function fileRecoveryMarker() {
-  const markerFile = path.join(path.dirname(file), "recovery.marker");
-  return fs.existsSync(markerFile) ? fs.readFileSync(markerFile, "utf8") : "";
-}
-
-function writeDb(db: DB) {
-  const dir = path.dirname(file);
-  fs.mkdirSync(dir, { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
-  const bak = `${file}.bak`;
-  fs.writeFileSync(tmp, JSON.stringify(db));
-  if (fs.existsSync(file)) fs.copyFileSync(file, bak);
-  if (fs.existsSync(file)) fs.rmSync(file);
-  try {
-    fs.renameSync(tmp, file);
-  } catch {
-    fs.copyFileSync(tmp, file);
-    fs.rmSync(tmp, { force: true });
-  }
-}
-
-function readRaw(): Partial<DB> | null {
-  for (const candidate of [file, `${file}.bak`]) {
-    if (!fs.existsSync(candidate)) continue;
-    try {
-      return JSON.parse(fs.readFileSync(candidate, "utf8")) as Partial<DB>;
-    } catch {
-      continue;
-    }
-  }
-  return null;
 }
 
 function normalizeRole(role: string | undefined, id: string, username: string): Role {
@@ -269,19 +202,6 @@ function finishRead(raw: Partial<DB>, marker: string) {
   return { db, changed, marker: recovery.marker };
 }
 
-function readDbFile(): DB {
-  if (!fs.existsSync(file) && !fs.existsSync(`${file}.bak`)) {
-    const db = process.env.WWG_DEMO === "1" ? seed() : emptyDb();
-    writeDb(db);
-    return db;
-  }
-  const raw = readRaw();
-  if (!raw) throw new Error("The forum database could not be read. Restore data/forum.json.bak and start again.");
-  const ready = finishRead(raw, fileRecoveryMarker());
-  if (ready.changed) writeDb(ready.db);
-  return ready.db;
-}
-
 function shouldWrite(result: object) {
   const failed = "error" in result && Boolean((result as { error?: string }).error);
   const skip = "skipWrite" in result && Boolean((result as { skipWrite?: boolean }).skipWrite);
@@ -294,42 +214,27 @@ function prepare() {
   assertProductionConfig();
 }
 
+function opened(state: { db: DB; marker: string }) {
+  const before = structuredClone(state.db);
+  const ready = finishRead(state.db, state.marker);
+  return { ready, before };
+}
+
 export async function readDb(): Promise<DB> {
   prepare();
-  if (!usesDatabase()) return readDbFile();
-  return withForumLock(async (state) => {
-    const ready = finishRead(state.doc, state.marker);
-    return { result: ready.db, doc: ready.changed ? ready.db : undefined, marker: ready.changed ? ready.marker : undefined };
+  return withForum((state) => {
+    const next = opened(state);
+    return { result: next.ready.db, write: next.ready.changed, db: next.ready.db, before: next.before, marker: next.ready.marker };
   });
 }
-
-export async function needsSetup() {
-  return (await readDb()).users.length === 0;
-}
-
-let queue: Promise<void> = Promise.resolve();
 
 export function updateDb<T extends object>(fn: (db: DB) => T): Promise<T> {
   prepare();
-  if (usesDatabase()) {
-    return withForumLock(async (state) => {
-      const ready = finishRead(state.doc, state.marker);
-      const result = fn(ready.db);
-      const write = shouldWrite(result);
-      return { result, doc: write ? ready.db : undefined, marker: write ? ready.marker : undefined };
-    });
-  }
-  const run = queue.then(() => {
-    const db = readDbFile();
-    const result = fn(db);
-    if (shouldWrite(result)) writeDb(db);
-    return result;
+  return withForum((state) => {
+    const next = opened(state);
+    const result = fn(next.ready.db);
+    return { result, write: shouldWrite(result), db: next.ready.db, before: next.before, marker: next.ready.marker };
   });
-  queue = run.then(
-    () => undefined,
-    () => undefined,
-  );
-  return run;
 }
 
 export function emptyState(): ClientState {
