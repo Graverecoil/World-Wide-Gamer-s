@@ -214,9 +214,7 @@ export default function RewardsPage() {
                     ? `Spend ${reward.cost} points on an animated name?`
                     : picksTone
                       ? `Spend ${reward.cost} points on a two-tone name?`
-                      : picksColor
-                        ? `Spend ${reward.cost} points to colour your name?`
-                        : `Spend ${reward.cost} points on ${reward.name}?`;
+                      : `Spend ${reward.cost} points to colour your name?`;
                   if (!changing && !window.confirm(confirmText)) return;
                   setError("");
                   setPending(reward.id);
@@ -224,7 +222,7 @@ export default function RewardsPage() {
                     if (picksAnimate && owned) await act("setNameAnimate", { color: animA, color2: animB });
                     else if (picksTone && owned) await act("setTwoTone", { color: toneA, color2: toneB });
                     else if (picksColor && owned) await act("setNameColor", { color });
-                    else await act("redeem", picksAnimate ? { id: reward.id, color: animA, color2: animB } : picksTone ? { id: reward.id, color: toneA, color2: toneB } : picksColor ? { id: reward.id, color } : { id: reward.id });
+                    else await act("redeem", picksAnimate ? { id: reward.id, color: animA, color2: animB } : picksTone ? { id: reward.id, color: toneA, color2: toneB } : { id: reward.id, color });
                   } catch (err) {
                     setError(err instanceof Error ? err.message : "Could not redeem");
                   } finally {
