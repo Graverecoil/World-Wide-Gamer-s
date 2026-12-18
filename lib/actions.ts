@@ -5,6 +5,7 @@ import { creatorIsUser, isStreamer } from "@/lib/people";
 import { canModerate, canStaffChat, hasFullAccess, type ClientState, type CustomBoard, type DB, type Role, type User } from "@/lib/types";
 import { hasSwear } from "@/lib/language";
 import { clipPostError, normalizeClipInput } from "@/lib/clip-media";
+import { isHidden, knownCatalogKey } from "@/lib/catalog";
 import { clean, cleanBlock, EMAIL, parseImage, safeHttpUrl, USERNAME } from "@/lib/validate";
 
 const DAY = 86400_000;
@@ -48,6 +49,17 @@ function applyMemberAction(db: DB, kind: "ban" | "remove" | "unban", targetId: s
 
 const BOARD_TONES = ["red", "blue", "split", "cyan", "vice", "purple", "silver"] as const;
 
+function setCatalog(db: DB, key: string, patch: { name?: string; hidden?: boolean }) {
+  const current = db.catalogEdits.find((item) => item.key === key) ?? { key, name: "", hidden: false };
+  const next = {
+    key,
+    name: patch.name !== undefined ? patch.name : current.name,
+    hidden: patch.hidden !== undefined ? patch.hidden : current.hidden,
+  };
+  db.catalogEdits = db.catalogEdits.filter((item) => item.key !== key);
+  if (next.name || next.hidden) db.catalogEdits.push(next);
+}
+
 function boardSlug(name: string) {
   return name
     .toLowerCase()
@@ -84,6 +96,7 @@ export function applyAction(db: DB, user: User, type: string, payload: Record<st
     case "createThread": {
       const board = clean(payload.board, 40);
       if (!BOARDS.some((item) => item.slug === board) && !db.customBoards.some((item) => item.slug === board)) return fail("That board does not exist.");
+      if (isHidden(db.catalogEdits, `board:${board}`)) return fail("That board has been removed.");
       if (!hasFullAccess(user.role)) {
         if (board === "bulletin" && !canModerate(user.role)) return fail("The community bulletin is a staff area.", 403);
         if (board === "streamers" && user.role === "member" && !user.streamer) return fail("Members cannot start a thread on the streamers board.", 403);
@@ -522,7 +535,32 @@ export function applyAction(db: DB, user: User, type: string, payload: Record<st
       if (!board) return fail("That added board is already gone.");
       if (db.threads.some((thread) => thread.board === board.slug)) return fail("Remove the threads on it first.");
       db.customBoards = db.customBoards.filter((item) => item.slug !== board.slug);
+      db.catalogEdits = db.catalogEdits.filter((item) => item.key !== `custom:${board.slug}`);
       return ok(db, user.id, `${board.name} has been removed.`);
+    }
+    case "renameCatalog": {
+      if (!hasFullAccess(user.role)) return fail("Only the site creator, an owner, or a co-owner can rename a board or floor.", 403);
+      const key = typeof payload.key === "string" ? payload.key.trim() : "";
+      const name = clean(payload.name, 40);
+      if (!knownCatalogKey(key)) return fail("That board or floor is not on the list.");
+      if (name.length < 2) return fail("Give it a name of at least 2 characters.");
+      if (key.startsWith("custom:")) {
+        const board = db.customBoards.find((item) => item.slug === key.slice("custom:".length));
+        if (!board) return fail("That added board is already gone.");
+        board.name = name;
+        board.short = name.replace(/[^a-z0-9]/gi, "").slice(0, 8).toUpperCase() || board.short;
+        return ok(db, user.id, `${name} is the new name.${applySwear(user, name)}`);
+      }
+      setCatalog(db, key, { name });
+      return ok(db, user.id, `${name} is the new name.${applySwear(user, name)}`);
+    }
+    case "hideCatalog": {
+      if (!hasFullAccess(user.role)) return fail("Only the site creator, an owner, or a co-owner can remove a board or floor.", 403);
+      const key = typeof payload.key === "string" ? payload.key.trim() : "";
+      if (!knownCatalogKey(key) || key.startsWith("custom:")) return fail("That board or floor is not on the list.");
+      const hidden = payload.hidden !== false;
+      setCatalog(db, key, { hidden });
+      return ok(db, user.id, hidden ? "Removed from the boards and floors lists." : "It is back on the list.");
     }
     case "setRole": {
       if (!hasFullAccess(user.role)) return fail("Only the site creator, an owner, or a co-owner can change ranks.", 403);

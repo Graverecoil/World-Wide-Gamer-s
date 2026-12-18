@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { displayName, FLOOR_ITEMS, isHidden } from "@/lib/catalog";
 import { BOARDS } from "@/lib/constants";
+import { readDb } from "@/lib/db";
 import { HeroActions, PublicBar } from "@/components/public-bar";
 import { BoardCard } from "@/components/ui";
 
@@ -17,7 +19,15 @@ const floors = [
   { href: "/rewards", name: "Member rewards", blurb: "Points from taking part. Badges and titles that stay in the forum." },
 ];
 
-export default function HomePage() {
+export default async function HomePage() {
+  const edits = (await readDb()).catalogEdits;
+  const publicFloors = floors
+    .map((floor) => {
+      const match = FLOOR_ITEMS.find((item) => item.href === floor.href);
+      const key = floor.href === "/signup" ? "group:tech" : match?.key ?? "";
+      return { ...floor, name: key ? displayName(edits, key, floor.name) : floor.name, hidden: key ? isHidden(edits, key) : false };
+    })
+    .filter((floor) => !floor.hidden);
   return (
     <>
       <PublicBar />
@@ -66,8 +76,8 @@ export default function HomePage() {
             <p className="lede">Posts stay behind the door. The map is public so you know what you are joining.</p>
           </header>
           <div className="board-grid">
-            {BOARDS.filter((board) => board.group !== "tech").map((board) => (
-              <BoardCard key={board.slug} board={board} href="/signup" meta="Members only" />
+            {BOARDS.filter((board) => board.group !== "tech" && !isHidden(edits, `board:${board.slug}`)).map((board) => (
+              <BoardCard key={board.slug} board={{ ...board, name: displayName(edits, `board:${board.slug}`, board.name) }} href="/signup" meta="Members only" />
             ))}
           </div>
         </section>
@@ -78,7 +88,7 @@ export default function HomePage() {
             <h2>More than a matchmaking board</h2>
           </header>
           <div className="board-grid">
-            {floors.map((floor) => (
+            {publicFloors.map((floor) => (
               <Link key={floor.href} href="/signup" className="floor-card panel">
                 <strong>{floor.name}</strong>
                 <p>{floor.blurb}</p>

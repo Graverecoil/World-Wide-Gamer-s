@@ -13,8 +13,8 @@ import { PageHead, nameColorAttrs } from "@/components/ui";
 export default function BoardPage() {
   const params = useParams<{ slug: string }>();
   const slug = String(params.slug ?? "");
-  const { user, threads, members, act, customBoards } = useForum();
-  const board = resolveBoard(slug, customBoards);
+  const { user, threads, members, act, customBoards, catalogEdits } = useForum();
+  const board = resolveBoard(slug, customBoards, catalogEdits);
   const router = useRouter();
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");

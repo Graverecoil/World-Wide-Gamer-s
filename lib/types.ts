@@ -217,6 +217,12 @@ export type Ticket = {
   replies: TicketReply[];
 };
 
+export type CatalogEdit = {
+  key: string;
+  name: string;
+  hidden: boolean;
+};
+
 export type CustomBoard = {
   slug: string;
   name: string;
@@ -264,6 +270,7 @@ export type DB = {
   warnings: Warning[];
   tickets: Ticket[];
   customBoards: CustomBoard[];
+  catalogEdits: CatalogEdit[];
   liveCheckedAt?: number;
 };
 
@@ -282,4 +289,5 @@ export type ClientState = {
   warnings: Warning[];
   tickets: Ticket[];
   customBoards: CustomBoard[];
+  catalogEdits: CatalogEdit[];
 };

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { displayName } from "@/lib/catalog";
 import { CLIP_GAMES } from "@/lib/constants";
 import { clipPlatformName } from "@/lib/clip-media";
 import { timeAgo } from "@/lib/format";
@@ -8,7 +9,7 @@ import { useForum } from "@/components/forum-provider";
 import { ClipMedia, Nameplate, PageHead, RespectButton } from "@/components/ui";
 
 export default function ClipsPage() {
-  const { clips, act } = useForum();
+  const { clips, act, catalogEdits } = useForum();
   const [title, setTitle] = useState("");
   const [game, setGame] = useState("warzone");
   const [url, setUrl] = useState("");
@@ -50,7 +51,7 @@ export default function ClipsPage() {
             <select className="select" value={game} onChange={(event) => setGame(event.target.value)}>
               {CLIP_GAMES.map((item) => (
                 <option key={item.slug} value={item.slug}>
-                  {item.name}
+                  {displayName(catalogEdits, `board:${item.slug}`, item.name)}
                 </option>
               ))}
             </select>
@@ -72,7 +73,7 @@ export default function ClipsPage() {
         {reel.map((clip) => (
           <article key={clip.id} className="clip-card panel panel-pad stack">
             <p className="kicker">
-              {[CLIP_GAMES.find((item) => item.slug === clip.game)?.name ?? clip.game, clipPlatformName(clip.url)].filter(Boolean).join(" · ")}
+              {[displayName(catalogEdits, `board:${clip.game}`, CLIP_GAMES.find((item) => item.slug === clip.game)?.name ?? clip.game), clipPlatformName(clip.url)].filter(Boolean).join(" · ")}
             </p>
             <h3>{clip.title}</h3>
             <ClipMedia url={clip.url} title={clip.title} />

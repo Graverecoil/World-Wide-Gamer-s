@@ -3,7 +3,8 @@ import { EMPTY_CHANNELS } from "@/lib/channels";
 import { assertProductionConfig } from "@/lib/runtime-config";
 import { withForum } from "@/lib/persist";
 import { nameColorValue, VOICE_ROOMS } from "@/lib/constants";
-import { canModerate, canStaffChat, hasFullAccess, type ChatMessage, type ClientState, type CustomBoard, type DB, type Role, type StreamChannels, type Thread, type Ticket, type User, type Warning } from "@/lib/types";
+import { canModerate, canStaffChat, hasFullAccess, type CatalogEdit, type ChatMessage, type ClientState, type CustomBoard, type DB, type Role, type StreamChannels, type Thread, type Ticket, type User, type Warning } from "@/lib/types";
+import { knownCatalogKey } from "@/lib/catalog";
 
 const SCRYPT = { N: 16384, r: 8, p: 1 } as const;
 
@@ -163,11 +164,25 @@ function normalize(raw: Partial<DB>): DB {
     warnings: normalizeWarnings(raw.warnings),
     tickets: normalizeTickets(raw.tickets),
     customBoards: normalizeCustomBoards(raw.customBoards),
+    catalogEdits: normalizeCatalog(raw.catalogEdits),
     liveCheckedAt: typeof raw.liveCheckedAt === "number" ? raw.liveCheckedAt : 0,
   };
 }
 
 const BOARD_TONES = new Set(["red", "blue", "split", "cyan", "vice", "purple", "silver"]);
+
+function normalizeCatalog(raw: unknown): CatalogEdit[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  return raw.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const edit = item as Partial<CatalogEdit>;
+    if (typeof edit.key !== "string" || !knownCatalogKey(edit.key) || seen.has(edit.key)) return [];
+    seen.add(edit.key);
+    const name = typeof edit.name === "string" ? edit.name.replace(/\s+/g, " ").trim().slice(0, 40) : "";
+    return [{ key: edit.key, name: name.length >= 2 ? name : "", hidden: edit.hidden === true }];
+  });
+}
 
 function normalizeCustomBoards(raw: unknown): CustomBoard[] {
   if (!Array.isArray(raw)) return [];
@@ -253,6 +268,7 @@ export function emptyState(): ClientState {
     warnings: [],
     tickets: [],
     customBoards: [],
+    catalogEdits: [],
   };
 }
 
@@ -308,5 +324,6 @@ export function serialize(db: DB, userId: string): ClientState {
     warnings: open ? db.warnings.filter((warning) => warning.userId === me.id && !warning.seenAt) : [],
     tickets: !open ? [] : canModerate(me.role) ? db.tickets : db.tickets.filter((ticket) => ticket.authorId === me.id),
     customBoards: open ? db.customBoards : [],
+    catalogEdits: open ? db.catalogEdits : [],
   };
 }

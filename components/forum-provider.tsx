@@ -18,6 +18,7 @@ const EMPTY: ClientState = {
   warnings: [],
   tickets: [],
   customBoards: [],
+  catalogEdits: [],
 };
 
 type ForumValue = ClientState & {
@@ -53,6 +54,7 @@ function pick(data: (Partial<ClientState> & { flash?: string }) | null): ClientS
     warnings: data?.warnings ?? [],
     tickets: data?.tickets ?? [],
     customBoards: data?.customBoards ?? [],
+    catalogEdits: data?.catalogEdits ?? [],
   };
 }
 

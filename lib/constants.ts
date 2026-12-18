@@ -340,19 +340,30 @@ export function boardBySlug(slug: string) {
   return BOARDS.find((board) => board.slug === slug) ?? null;
 }
 
+type NameEdit = { key: string; name: string; hidden?: boolean };
+
+function editedName(edits: NameEdit[], key: string, fallback: string) {
+  const name = edits.find((item) => item.key === key)?.name?.trim() ?? "";
+  return name.length >= 2 ? name : fallback;
+}
+
 export function resolveBoard(
   slug: string,
   custom: { slug: string; name: string; short: string; blurb: string; tone: string; place?: "board" | "floor" }[] = [],
+  edits: NameEdit[] = [],
 ) {
+  if (edits.some((item) => item.key === `board:${slug}` && item.hidden)) return null;
   const built = boardBySlug(slug);
-  if (built) return built;
+  if (built) return { ...built, name: editedName(edits, `board:${built.slug}`, built.name) };
   const extra = custom.find((board) => board.slug === slug);
   if (!extra) return null;
   return { slug: extra.slug, name: extra.name, short: extra.short, blurb: extra.blurb, tone: extra.tone, group: null, place: extra.place ?? "board" };
 }
 
-export function boardLabel(slug: string, custom: { slug: string; name: string }[] = []) {
-  return boardBySlug(slug)?.name ?? custom.find((board) => board.slug === slug)?.name ?? "Board";
+export function boardLabel(slug: string, custom: { slug: string; name: string }[] = [], edits: NameEdit[] = []) {
+  const built = boardBySlug(slug);
+  if (built) return editedName(edits, `board:${slug}`, built.name);
+  return custom.find((board) => board.slug === slug)?.name ?? "Board";
 }
 
 export function roomBySlug(slug: string) {

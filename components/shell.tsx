@@ -3,26 +3,14 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { displayName, FLOOR_ITEMS, isHidden } from "@/lib/catalog";
 import { BOARDS, POINTS } from "@/lib/constants";
 import { useForum } from "@/components/forum-provider";
 import { RankTags, nameColorAttrs } from "@/components/ui";
 import { isStaff } from "@/lib/types";
 
-const FLOORS = [
-  { href: "/chat", label: "Chat rooms · text" },
-  { href: "/voice", label: "Voice chat" },
-  { href: "/boards/events", label: "Events" },
-  { href: "/streamers", label: "Streamers" },
-  { href: "/creators", label: "Supported creators" },
-  { href: "/appreciation", label: "Appreciation" },
-  { href: "/artwork", label: "Artwork" },
-  { href: "/clips", label: "Video clips" },
-  { href: "/rewards", label: "Member rewards" },
-  { href: "/rules", label: "Rules" },
-];
-
 export function Shell({ children }: { children: React.ReactNode }) {
-  const { user, flash, warnings, act, logout, customBoards } = useForum();
+  const { user, flash, warnings, act, logout, customBoards, catalogEdits } = useForum();
   const path = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -68,8 +56,20 @@ export function Shell({ children }: { children: React.ReactNode }) {
   if (!user) return null;
 
   const active = (href: string) => path === href || path.startsWith(`${href}/`);
-  const codBoards = BOARDS.filter((board) => board.group === "cod");
-  const techBoards = BOARDS.filter((board) => board.group === "tech");
+  const shown = (slug: string) => !isHidden(catalogEdits, `board:${slug}`);
+  const codBoards = BOARDS.filter((board) => board.group === "cod" && shown(board.slug) && !isHidden(catalogEdits, "group:cod"));
+  const techBoards = BOARDS.filter((board) => board.group === "tech" && shown(board.slug) && !isHidden(catalogEdits, "group:tech"));
+  const boardName = (slug: string, fallback: string) => displayName(catalogEdits, `board:${slug}`, fallback);
+  const floorItems = FLOOR_ITEMS.filter((item) => !isHidden(catalogEdits, item.key)).map((item) => ({
+    href: item.href,
+    label: displayName(catalogEdits, item.key, item.name),
+  }));
+  const eventsHidden = isHidden(catalogEdits, "board:events");
+  const floorsBeforeTech = [
+    ...floorItems.filter((item) => item.href === "/chat" || item.href === "/voice"),
+    ...(eventsHidden ? [] : [{ href: "/boards/events", label: boardName("events", "Events") }]),
+  ];
+  const floorsAfterTech = floorItems.filter((item) => item.href !== "/chat" && item.href !== "/voice");
   const codHere = codBoards.some((board) => active(`/boards/${board.slug}`));
   const techHere = techBoards.some((board) => active(`/boards/${board.slug}`));
   const showCod = codOpen === null ? codHere : codOpen;
@@ -106,26 +106,28 @@ export function Shell({ children }: { children: React.ReactNode }) {
             Lounge
           </Link>
           <p className="nav-label">Boards</p>
-          {BOARDS.filter((board) => board.slug === "bulletin").map((board) => (
+          {BOARDS.filter((board) => board.slug === "bulletin" && shown(board.slug)).map((board) => (
             <Link
               key={board.slug}
               href={`/boards/${board.slug}`}
               className={active(`/boards/${board.slug}`) ? "nav-link active" : "nav-link"}
               aria-current={active(`/boards/${board.slug}`) ? "page" : undefined}
             >
-              {board.name}
+              {boardName(board.slug, board.name)}
             </Link>
           ))}
+          {codBoards.length > 0 ? (
           <button
             type="button"
             className={codHere ? "nav-link nav-parent active" : "nav-link nav-parent"}
             aria-expanded={showCod}
             onClick={() => setCodOpen((value) => (value === null ? !codHere : !value))}
           >
-            Call of Duty
+            {displayName(catalogEdits, "group:cod", "Call of Duty")}
             <span aria-hidden="true">{showCod ? "▾" : "▸"}</span>
           </button>
-          {showCod ? (
+          ) : null}
+          {showCod && codBoards.length > 0 ? (
             <div className="nav-drop">
               {codBoards.map((board) => (
                 <Link
@@ -134,19 +136,19 @@ export function Shell({ children }: { children: React.ReactNode }) {
                   className={active(`/boards/${board.slug}`) ? "nav-link active" : "nav-link"}
                   aria-current={active(`/boards/${board.slug}`) ? "page" : undefined}
                 >
-                  {board.name}
+                  {boardName(board.slug, board.name)}
                 </Link>
               ))}
             </div>
           ) : null}
-          {BOARDS.filter((board) => board.group !== "cod" && board.group !== "tech" && board.slug !== "bulletin" && board.slug !== "events").map((board) => (
+          {BOARDS.filter((board) => board.group !== "cod" && board.group !== "tech" && board.slug !== "bulletin" && board.slug !== "events" && shown(board.slug)).map((board) => (
             <Link
               key={board.slug}
               href={`/boards/${board.slug}`}
               className={active(`/boards/${board.slug}`) ? "nav-link active" : "nav-link"}
               aria-current={active(`/boards/${board.slug}`) ? "page" : undefined}
             >
-              {board.name}
+              {boardName(board.slug, board.name)}
             </Link>
           ))}
           {addedBoards.map((board) => (
@@ -160,21 +162,23 @@ export function Shell({ children }: { children: React.ReactNode }) {
             </Link>
           ))}
           <p className="nav-label">Floors</p>
-          {FLOORS.slice(0, 3).map((item) => (
+          {floorsBeforeTech.map((item) => (
             <Link key={item.href} href={item.href} className={active(item.href) ? "nav-link active" : "nav-link"} aria-current={active(item.href) ? "page" : undefined}>
               {item.label}
             </Link>
           ))}
+          {techBoards.length > 0 ? (
           <button
             type="button"
             className={techHere ? "nav-link nav-parent active" : "nav-link nav-parent"}
             aria-expanded={showTech}
             onClick={() => setTechOpen((value) => (value === null ? !techHere : !value))}
           >
-            Tech help
+            {displayName(catalogEdits, "group:tech", "Tech help")}
             <span aria-hidden="true">{showTech ? "▾" : "▸"}</span>
           </button>
-          {showTech ? (
+          ) : null}
+          {showTech && techBoards.length > 0 ? (
             <div className="nav-drop">
               {techBoards.map((board) => (
                 <Link
@@ -183,12 +187,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
                   className={active(`/boards/${board.slug}`) ? "nav-link active" : "nav-link"}
                   aria-current={active(`/boards/${board.slug}`) ? "page" : undefined}
                 >
-                  {board.name}
+                  {boardName(board.slug, board.name)}
                 </Link>
               ))}
             </div>
           ) : null}
-          {FLOORS.slice(3).map((item) => (
+          {floorsAfterTech.map((item) => (
             <Link key={item.href} href={item.href} className={active(item.href) ? "nav-link active" : "nav-link"} aria-current={active(item.href) ? "page" : undefined}>
               {item.label}
             </Link>

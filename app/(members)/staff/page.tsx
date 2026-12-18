@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { boardLabel, WARNING_REASONS } from "@/lib/constants";
+import { displayName, FLOOR_ITEMS, GROUP_ITEMS, isHidden } from "@/lib/catalog";
+import { boardLabel, BOARDS, WARNING_REASONS } from "@/lib/constants";
 import { lastActive, timeAgo } from "@/lib/format";
 import { canModerate, canStaffChat, hasFullAccess, isStaff, roleLabel } from "@/lib/types";
 import { useForum } from "@/components/forum-provider";
@@ -50,8 +51,72 @@ function PointAdjust({
   );
 }
 
+function CatalogName({
+  itemKey,
+  label,
+  kind,
+  name,
+  hidden,
+  act,
+  onRemove,
+}: {
+  itemKey: string;
+  label: string;
+  kind: string;
+  name: string;
+  hidden?: boolean;
+  act: (type: string, payload?: Record<string, unknown>) => Promise<unknown>;
+  onRemove?: () => void;
+}) {
+  const [value, setValue] = useState(name);
+  const [pending, setPending] = useState(false);
+
+  async function save() {
+    setPending(true);
+    try {
+      await act("renameCatalog", { key: itemKey, name: value });
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : "Could not rename that");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <div className="spread">
+      <span>
+        <strong>{label}</strong>
+        <small className="muted">{kind}{hidden ? " · hidden" : ""}</small>
+      </span>
+      <span className="row">
+        <input className="input" style={{ width: "12rem" }} aria-label={`Name for ${label}`} maxLength={40} value={value} onChange={(event) => setValue(event.target.value)} />
+        <button type="button" className="btn btn-primary btn-small" disabled={pending || value.trim().length < 2} onClick={() => void save()}>
+          Rename
+        </button>
+        {onRemove ? (
+          <button type="button" className="btn btn-danger btn-small" onClick={onRemove}>
+            Remove
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={hidden ? "btn btn-ghost btn-small" : "btn btn-danger btn-small"}
+            disabled={pending}
+            onClick={() => {
+              if (!hidden && !window.confirm(`Remove ${label} from the lists? Existing threads stay put.`)) return;
+              void act("hideCatalog", { key: itemKey, hidden: !hidden });
+            }}
+          >
+            {hidden ? "Restore" : "Remove"}
+          </button>
+        )}
+      </span>
+    </div>
+  );
+}
+
 export default function StaffPage() {
-  const { user, members, threads, memberRequests, customBoards, act } = useForum();
+  const { user, members, threads, memberRequests, customBoards, catalogEdits, act } = useForum();
   const [boardName, setBoardName] = useState("");
   const [boardBlurb, setBoardBlurb] = useState("");
   const [boardPlace, setBoardPlace] = useState<"board" | "floor">("board");
@@ -155,28 +220,59 @@ export default function StaffPage() {
               {boardPending ? "Adding…" : boardPlace === "floor" ? "Add floor" : "Add board"}
             </button>
           </form>
-          {customBoards.length > 0 ? (
-            <div className="stack">
-              {customBoards.map((board) => (
-                <div key={board.slug} className="spread">
-                  <span>
-                    <strong>{board.name}</strong>
-                    <small className="muted">{board.place === "floor" ? "Floor" : "Board"}</small>
-                  </span>
-                  <button
-                    type="button"
-                    className="btn btn-danger btn-small"
-                    onClick={() => {
-                      if (!window.confirm(`Remove ${board.name}?`)) return;
-                      void act("removeBoard", { slug: board.slug });
-                    }}
-                  >
-                    Remove
-                  </button>
-                </div>
-              ))}
-            </div>
-          ) : null}
+          <div className="stack">
+            <h3>Boards and floors</h3>
+            <p className="muted">Rename any board or floor. Remove hides a built-in one from the lists. Restore puts it back. Added boards and floors are deleted, after their threads are gone.</p>
+            {GROUP_ITEMS.map((item) => (
+              <CatalogName
+                key={item.key}
+                itemKey={item.key}
+                label={displayName(catalogEdits, item.key, item.name)}
+                kind="Group"
+                name={displayName(catalogEdits, item.key, item.name)}
+                hidden={isHidden(catalogEdits, item.key)}
+                act={act}
+              />
+            ))}
+            {BOARDS.map((board) => (
+              <CatalogName
+                key={`board:${board.slug}`}
+                itemKey={`board:${board.slug}`}
+                label={displayName(catalogEdits, `board:${board.slug}`, board.name)}
+                kind={board.group === "tech" ? "Tech board" : board.slug === "events" ? "Floor" : "Board"}
+                name={displayName(catalogEdits, `board:${board.slug}`, board.name)}
+                hidden={isHidden(catalogEdits, `board:${board.slug}`)}
+                act={act}
+              />
+            ))}
+            {FLOOR_ITEMS.map((item) => (
+              <CatalogName
+                key={item.key}
+                itemKey={item.key}
+                label={displayName(catalogEdits, item.key, item.name)}
+                kind="Floor"
+                name={displayName(catalogEdits, item.key, item.name)}
+                hidden={isHidden(catalogEdits, item.key)}
+                act={act}
+              />
+            ))}
+            {customBoards.map((board) => (
+              <CatalogName
+                key={`custom:${board.slug}`}
+                itemKey={`custom:${board.slug}`}
+                label={board.name}
+                kind={board.place === "floor" ? "Added floor" : "Added board"}
+                name={board.name}
+                act={act}
+                onRemove={() => {
+                  if (!window.confirm(`Remove ${board.name}?`)) return;
+                  void act("removeBoard", { slug: board.slug }).catch((err: unknown) => {
+                    window.alert(err instanceof Error ? err.message : "Could not remove that");
+                  });
+                }}
+              />
+            ))}
+          </div>
         </section>
       ) : null}
       {canModerate(user.role) && threads.some((thread) => thread.approved === false) ? (
@@ -191,7 +287,7 @@ export default function StaffPage() {
                 <Link href={`/boards/${thread.board}/${thread.id}`}>
                   <strong>{thread.title}</strong>
                 </Link>
-                <small className="muted">{boardLabel(thread.board, customBoards)} · {timeAgo(thread.createdAt)}</small>
+                <small className="muted">{boardLabel(thread.board, customBoards, catalogEdits)} · {timeAgo(thread.createdAt)}</small>
               </span>
               <span className="row">
                 <button type="button" className="btn btn-primary btn-small" onClick={() => act("approveThread", { id: thread.id })}>
@@ -224,7 +320,7 @@ export default function StaffPage() {
               <Link href={`/boards/${thread.board}/${thread.id}`}>
                 <strong>{thread.title}</strong>
               </Link>
-              <small className="muted">{boardLabel(thread.board, customBoards)} · {timeAgo(lastActive(thread))}</small>
+              <small className="muted">{boardLabel(thread.board, customBoards, catalogEdits)} · {timeAgo(lastActive(thread))}</small>
             </span>
             <span className="row">
               {hasFullAccess(user.role) ? (

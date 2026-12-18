@@ -286,6 +286,14 @@ model CustomBoard {
   @@map("custom_boards")
 }
 
+model CatalogEdit {
+  key    String  @id
+  name   String  @default("")
+  hidden Boolean @default(false)
+
+  @@map("catalog_edits")
+}
+
 model AuthLimit {
   key     String @id
   count   Int

@@ -9,7 +9,7 @@ import { useForum } from "@/components/forum-provider";
 import { PageHead, RankTags } from "@/components/ui";
 
 export default function ProfilePage() {
-  const { user, threads, artworks, clips, act, customBoards } = useForum();
+  const { user, threads, artworks, clips, act, customBoards, catalogEdits } = useForum();
   const [bio, setBio] = useState(user?.bio ?? "");
   const [twitch, setTwitch] = useState(user?.channels?.twitch ?? "");
   const [kick, setKick] = useState(user?.channels?.kick ?? "");
@@ -211,7 +211,7 @@ export default function ProfilePage() {
             <span>
               {thread.approved === false ? <span className="pin-mark">Pending</span> : null}
               <strong>{thread.title}</strong>
-              <small className="muted">{boardLabel(thread.board, customBoards)}</small>
+              <small className="muted">{boardLabel(thread.board, customBoards, catalogEdits)}</small>
             </span>
             <span className="count">{thread.replies.length} replies</span>
             <span className="muted">{timeAgo(thread.createdAt)}</span>

@@ -14,8 +14,8 @@ export default function ThreadPage() {
   const params = useParams<{ slug: string; threadId: string }>();
   const slug = String(params.slug ?? "");
   const threadId = String(params.threadId ?? "");
-  const { user, threads, act, customBoards } = useForum();
-  const board = resolveBoard(slug, customBoards);
+  const { user, threads, act, customBoards, catalogEdits } = useForum();
+  const board = resolveBoard(slug, customBoards, catalogEdits);
   const router = useRouter();
   const thread = threads.find((item) => item.id === threadId && item.board === slug);
   const [body, setBody] = useState("");

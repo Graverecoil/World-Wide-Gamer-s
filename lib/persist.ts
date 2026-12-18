@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type {
   Appreciation,
+  CatalogEdit,
   Artwork,
   ChatMessage,
   Clip,
@@ -63,6 +64,7 @@ function empty(): DB {
     warnings: [],
     tickets: [],
     customBoards: [],
+    catalogEdits: [],
     liveCheckedAt: 0,
   };
 }
@@ -91,6 +93,7 @@ export async function loadForum(tx: Tx): Promise<{ db: DB; marker: string }> {
   const tickets = await tx.ticket.findMany({ orderBy: { createdAt: "asc" } });
   const ticketReplies = await tx.ticketReply.findMany({ orderBy: { createdAt: "asc" } });
   const customBoards = await tx.customBoard.findMany({ orderBy: { createdAt: "asc" } });
+  const catalogEdits = await tx.catalogEdit.findMany();
 
   const repliesByThread = new Map<string, Thread["replies"]>();
   for (const reply of replies) {
@@ -260,6 +263,7 @@ export async function loadForum(tx: Tx): Promise<{ db: DB; marker: string }> {
     place: board.place === "floor" ? "floor" : "board",
     createdAt: n(board.createdAt),
   }));
+  db.catalogEdits = catalogEdits.map((edit) => ({ key: edit.key, name: edit.name, hidden: edit.hidden }));
   return { db, marker: meta?.recoveryMarker ?? "" };
 }
 
@@ -567,6 +571,17 @@ export async function saveForum(tx: Tx, before: DB, after: DB, beforeMarker: str
     },
     (ids) => tx.customBoard.deleteMany({ where: { slug: { in: ids } } }),
   );
+
+  await syncRows(
+    before.catalogEdits.map(catalogRow),
+    after.catalogEdits.map(catalogRow),
+    (row) => row.key,
+    (row) => {
+      const { key, ...data } = row;
+      return tx.catalogEdit.upsert({ where: { key }, create: row, update: data });
+    },
+    (ids) => tx.catalogEdit.deleteMany({ where: { key: { in: ids } } }),
+  );
 }
 
 function pairRows(groups: [string, string[]][]) {
@@ -734,6 +749,10 @@ function flatTicketReplies(db: DB) {
       createdAt: stamp(reply.createdAt),
     })),
   );
+}
+
+function catalogRow(edit: CatalogEdit) {
+  return { key: edit.key, name: edit.name, hidden: edit.hidden === true };
 }
 
 function boardRow(board: CustomBoard) {
