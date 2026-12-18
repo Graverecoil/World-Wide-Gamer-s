@@ -361,8 +361,6 @@ export function applyAction(db: DB, user: User, type: string, payload: Record<st
         user.nameColor2 = animated.end;
         user.nameAnimate = true;
       }
-      if ("title" in reward && reward.title) user.title = reward.title;
-      if ("vip" in reward && reward.vip) user.vip = true;
       return ok(db, user.id, `${reward.name} unlocked.`);
     }
     case "setNameColor": {

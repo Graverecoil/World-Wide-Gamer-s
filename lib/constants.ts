@@ -104,33 +104,6 @@ export const REWARDS = [
     description: "Pick two colours. Your username shifts between them.",
     nameAnimate: true,
   },
-  {
-    id: "patron",
-    name: "Creator Patron",
-    cost: 160,
-    description: "A badge for members who put their name behind other people.",
-  },
-  {
-    id: "founders",
-    name: "Founders Patch",
-    cost: 240,
-    description: "Metallic patch for members who stay. Equips the Founder title.",
-    title: "Founder",
-  },
-  {
-    id: "vanguard",
-    name: "Vanguard Title",
-    cost: 320,
-    description: "Equips the title Vanguard beside your name.",
-    title: "Vanguard",
-  },
-  {
-    id: "platinum-vip",
-    name: "Platinum Sparkle VIP",
-    cost: 500,
-    description: "A platinum VIP tag that sparkles beside your name. Cosmetic only. It does not post a live stream.",
-    vip: true,
-  },
 ] as const;
 
 export const GOLD_VIP_BADGE = "gold-vip";
@@ -141,8 +114,14 @@ export function hasGoldVip(badges: string[] | null | undefined) {
 
 export type Reward = (typeof REWARDS)[number];
 
+const RETIRED_BADGES: Record<string, string> = {
+  patron: "Creator Patron",
+  founders: "Founders Patch",
+  vanguard: "Vanguard Title",
+};
+
 export function badgeLabel(id: string) {
-  return REWARDS.find((reward) => reward.id === id)?.name ?? id;
+  return REWARDS.find((reward) => reward.id === id)?.name ?? RETIRED_BADGES[id] ?? id;
 }
 
 export function shownBadges(badges: string[]) {
@@ -478,7 +457,7 @@ export const RULES = [
   {
     title: "Member rewards",
     paragraphs: [
-      "Points come from taking part: threads, replies, chat, art, clips, shoutouts, and supporting creators. Swearing in something you post costs 5 points. A warning from staff costs 20 points. Points buy badges, titles, a name colour, a two-tone name, an animated name, and a cosmetic platinum VIP tag inside this forum.",
+      "Points come from taking part: threads, replies, chat, art, clips, shoutouts, and supporting creators. Swearing in something you post costs 5 points. A warning from staff costs 20 points. Points buy a name colour, a two-tone name, and an animated name inside this forum. More rewards are on the way.",
       "Points are not cash, they have no value outside World Wide Gamers, and staff can remove points or badges gained by farming or breaking the rules.",
     ],
   },

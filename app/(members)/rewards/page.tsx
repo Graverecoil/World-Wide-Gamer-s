@@ -44,7 +44,7 @@ export default function RewardsPage() {
 
   return (
     <div className="wrap stack">
-      <PageHead kicker="Member rewards" title="Points stay in the building" lede="Badges, titles, a name colour, a two-tone name, an animated name, and the VIP tag show beside your name. They are not cash, and they are not worth anything outside this forum." />
+      <PageHead kicker="Member rewards" title="Points stay in the building" lede="A name colour, a two-tone name, and an animated name show beside your name. More rewards are on the way. They are not cash, and they are not worth anything outside this forum." />
       <section className="balance panel panel-pad">
         <p className="kicker">Your balance</p>
         <p className="points">{user.points}</p>
@@ -95,7 +95,6 @@ export default function RewardsPage() {
             <article key={reward.id} className="reward-card panel panel-pad stack">
               <p className="kicker">{reward.cost} pts</p>
               <h3>{reward.name}</h3>
-              {"vip" in reward ? <span className="pill pill-vip">VIP</span> : null}
               {picksColor ? (
                 <>
                   <div className="swatches">
@@ -260,6 +259,11 @@ export default function RewardsPage() {
             </article>
           );
         })}
+        <article className="reward-card panel panel-pad stack">
+          <p className="kicker">Next</p>
+          <h3>More rewards coming soon!</h3>
+          <p>Name colour, two-tone, and animated names stay in the shop. The next rewards are on the way.</p>
+        </article>
       </div>
     </div>
   );

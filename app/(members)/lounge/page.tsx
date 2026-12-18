@@ -168,7 +168,7 @@ export default function LoungePage() {
         </Link>
         <Link href="/rewards" className="panel panel-pad">
           <h2>Rewards</h2>
-          <p className="muted">{user.points} points to spend on badges and titles.</p>
+          <p className="muted">{user.points} points to spend on your name.</p>
         </Link>
         <Link href="/chat/general" className="panel panel-pad">
           <h2>Global lobby</h2>
