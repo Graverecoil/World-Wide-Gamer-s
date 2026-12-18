@@ -1,4 +1,5 @@
 import { channelUrl } from "@/lib/channels";
+import { MANUAL_LIVE_MS } from "@/lib/format";
 import { hasGoldVip, POINTS } from "@/lib/constants";
 import { readDb, updateDb } from "@/lib/db";
 import { remoteUrlAllowed } from "@/lib/remote";
@@ -166,8 +167,14 @@ function targets(db: DB) {
 function applyLive(db: DB, checks: Check[]) {
   const byKey = new Map(checks.map((check) => [check.key, check]));
   let changed = false;
+  const manualCutoff = Date.now() - MANUAL_LIVE_MS;
   const next = db.livePings.filter((ping) => {
-    if (!ping.auto || !ping.platform) return true;
+    if (!ping.auto) {
+      if (ping.createdAt >= manualCutoff) return true;
+      changed = true;
+      return false;
+    }
+    if (!ping.platform) return true;
     const user = db.users.find((member) => member.id === ping.userId);
     const still = hasGoldVip(user?.badges) && ping.platform === "Twitch" && Boolean(user?.channels?.twitch);
     if (!still) {

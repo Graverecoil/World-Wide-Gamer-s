@@ -17,9 +17,10 @@ export function platformFromLive(url: string | undefined, platform?: string | nu
   return null;
 }
 
+export const MANUAL_LIVE_MS = 3 * 3600_000;
+
 export function visibleLive<T extends { auto?: boolean; createdAt: number }>(pings: T[], now = Date.now()) {
-  const windowMs = 8 * 3600_000;
-  return pings.filter((ping) => ping.auto || now - ping.createdAt < windowMs).sort((a, b) => b.createdAt - a.createdAt);
+  return pings.filter((ping) => ping.auto || now - ping.createdAt < MANUAL_LIVE_MS).sort((a, b) => b.createdAt - a.createdAt);
 }
 
 export function timeAgo(ts: number) {

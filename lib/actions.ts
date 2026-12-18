@@ -6,7 +6,7 @@ import { canModerate, canStaffChat, hasFullAccess, type ClientState, type Custom
 import { hasSwear } from "@/lib/language";
 import { clipPostError, normalizeClipInput } from "@/lib/clip-media";
 import { isHidden, knownCatalogKey } from "@/lib/catalog";
-import { platformFromLive } from "@/lib/format";
+import { MANUAL_LIVE_MS, platformFromLive } from "@/lib/format";
 import { clean, cleanBlock, EMAIL, parseImage, safeHttpUrl, USERNAME } from "@/lib/validate";
 
 const DAY = 86400_000;
@@ -713,7 +713,7 @@ export function applyAction(db: DB, user: User, type: string, payload: Record<st
       if (rawUrl && !url) return fail("Stream links need to be a valid URL.");
       const platform = platformFromLive(url) ?? undefined;
       db.livePings.push({ id: nid("live"), userId: user.id, title, url, createdAt: Date.now(), platform });
-      const cutoff = Date.now() - DAY;
+      const cutoff = Date.now() - MANUAL_LIVE_MS;
       db.livePings = db.livePings.filter((ping) => ping.auto || ping.createdAt >= cutoff);
       const today = dayKey();
       let flash = "You are on the live board.";

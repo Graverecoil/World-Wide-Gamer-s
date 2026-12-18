@@ -55,7 +55,7 @@ export default function StreamersPage() {
         >
           <h2>I&apos;m live</h2>
           <p className="muted">
-            This post is manual. A Twitch, TikTok, Kick, or YouTube link shows in that area below. A VIP tag posts Twitch on its own. A manual ping stays for 8 hours. The first live post each day is worth points.
+            This post is manual. A Twitch, TikTok, Kick, or YouTube link shows in that area below. A VIP tag posts Twitch on its own. A manual ping stays for 3 hours. The first live post each day is worth points.
           </p>
           {error ? <p className="alert">{error}</p> : null}
           <label className="field">
