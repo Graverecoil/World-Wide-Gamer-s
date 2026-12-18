@@ -7,7 +7,7 @@ export const FLOOR_ITEMS = [
   { key: "floor:/chat", href: "/chat", name: "Chat rooms · text" },
   { key: "floor:/voice", href: "/voice", name: "Voice chat" },
   { key: "floor:/streamers", href: "/streamers", name: "Streamers" },
-  { key: "floor:/creators", href: "/creators", name: "Supported creators" },
+  { key: "floor:/creators", href: "/creators", name: "Supported stream" },
   { key: "floor:/appreciation", href: "/appreciation", name: "Appreciation" },
   { key: "floor:/artwork", href: "/artwork", name: "Artwork" },
   { key: "floor:/clips", href: "/clips", name: "Video clips" },

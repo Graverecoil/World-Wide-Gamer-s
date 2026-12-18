@@ -12,8 +12,8 @@ const floors = [
   { href: "/voice", name: "Voice chat", blurb: "Three channels each for BO7, Rebirth, Warzone, GTA VI, and Fortnite, plus members chitchat and staff voice." },
   { href: "/streamers", name: "Streamers", blurb: "Schedules, raid plans, and a board for who is live right now." },
   { href: "/signup", name: "Tech help", blurb: "A board each for OBS, Twitch, Kick, TikTok, YouTube, StreamElements, Streamlabs, Aitum, and TikFinity." },
-  { href: "/creators", name: "Supported creators", blurb: "Members tag a creator to say they supported the stream." },
-  { href: "/appreciation", name: "Appreciation", blurb: "Streamers tag a member and say thank you for the support." },
+  { href: "/creators", name: "Supported stream", blurb: "Any tag can post which streamer they supported." },
+  { href: "/appreciation", name: "Appreciation", blurb: "Streamer-tagged members thank the people who supported their live." },
   { href: "/artwork", name: "Artwork", blurb: "Member pieces, thumbnails, and studies in the community colors." },
   { href: "/clips", name: "Video clips", blurb: "Moments worth keeping, with a link when you have the replay." },
   { href: "/rewards", name: "Member rewards", blurb: "Points from taking part. Badges and titles that stay in the forum." },
@@ -46,7 +46,7 @@ export default async function HomePage() {
               <p className="kicker">Members forum</p>
               <h1>Be part of our global gaming family</h1>
               <p className="lede">
-                Boards for Call of Duty (Warzone, Rebirth, Multiplayer, and BO7), Fortnite, and GTA VI. Chat rooms, voice channels, streamers, supported creators, appreciation, artwork, clips, and member rewards. Sign up and log in to come inside.
+                Boards for Call of Duty (Warzone, Rebirth, Multiplayer, and BO7), Fortnite, and GTA VI. Chat rooms, voice channels, streamers, supported streams, appreciation, artwork, clips, and member rewards. Sign up and log in to come inside.
               </p>
               <HeroActions />
             </div>

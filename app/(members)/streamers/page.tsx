@@ -31,7 +31,7 @@ export default function StreamersPage() {
           Streamer lounge
         </Link>
         <Link className="btn btn-ghost btn-small" href="/creators">
-          Supported creators
+          Supported stream
         </Link>
       </div>
 

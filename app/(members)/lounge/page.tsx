@@ -143,13 +143,13 @@ export default function LoungePage() {
             <div className="spread">
               <h2>Supported a stream</h2>
               <Link href="/creators" className="text-link">
-                Tag a creator
+                Supported stream
               </Link>
             </div>
             {tags.length === 0 ? <p className="muted">No support tags yet.</p> : null}
             {tags.map((note) => (
               <p key={note.id}>
-                <strong>{creators.find((creator) => creator.id === note.creatorId)?.name ?? "A creator"}</strong>
+                <strong>{members.find((member) => member.id === note.creatorId)?.username ?? creators.find((creator) => creator.id === note.creatorId)?.name ?? "A streamer"}</strong>
                 <span className="muted"> — {note.message}</span>
               </p>
             ))}

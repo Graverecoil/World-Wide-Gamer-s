@@ -1,7 +1,7 @@
 import { readChannels } from "@/lib/channels";
 import { BOARDS, CLIP_GAMES, GOLD_VIP_BADGE, hasGoldVip, nameAnimatePair, nameTonePair, PLATFORMS, POINTS, REWARDS, ROOMS, solidColorValue, WARNING_REASONS } from "@/lib/constants";
 import { hashPassword, nid, serialize, verifyPassword } from "@/lib/db";
-import { creatorIsUser, isStreamer } from "@/lib/people";
+import { creatorIsUser } from "@/lib/people";
 import { canModerate, canStaffChat, hasFullAccess, type ClientState, type CustomBoard, type DB, type Role, type User } from "@/lib/types";
 import { hasSwear } from "@/lib/language";
 import { clipPostError, normalizeClipInput } from "@/lib/clip-media";
@@ -306,8 +306,8 @@ export function applyAction(db: DB, user: User, type: string, payload: Record<st
       return ok(db, user.id, index >= 0 ? "Respect removed." : "Respect sent.");
     }
     case "appreciate": {
-      if (!isStreamer(db.creators, user)) {
-        return fail("Appreciation is for streamers thanking a member who supported them.");
+      if (!user.streamer) {
+        return fail("The streamer tag is required to thank a member who supported your live stream.");
       }
       const toName = clean(payload.toName, 16);
       const message = cleanBlock(payload.message, 280);
@@ -315,6 +315,10 @@ export function applyAction(db: DB, user: User, type: string, payload: Record<st
       const target = db.users.find((member) => member.username.toLowerCase() === toName.toLowerCase());
       if (!target) return fail("No member has that username.");
       if (target.id === user.id) return fail("Thank a member other than yourself.");
+      const supported =
+        db.supports.some((note) => note.creatorId === user.id && note.fromId === target.id) ||
+        db.creators.some((creator) => creatorIsUser(creator, user) && creator.supportedBy.includes(target.id));
+      if (!supported) return fail("Thank a member who supported your stream.");
       if (message.length < 8) return fail("Say why you are thankful.");
       const recent = db.appreciations.filter((note) => note.fromId === user.id && note.createdAt > Date.now() - DAY);
       if (recent.length >= 10) return fail("That is enough thanks for today.");
@@ -437,27 +441,27 @@ export function applyAction(db: DB, user: User, type: string, payload: Record<st
       return ok(db, user.id, `Profile saved.${penalty}`);
     }
     case "tagSupport": {
-      const creator = db.creators.find((item) => item.id === clean(payload.creatorId, 40));
-      if (!creator) return fail("Tag a creator from the list.");
-      if (creatorIsUser(creator, user)) return fail("Tag a creator other than yourself.");
+      const streamer = db.users.find((member) => member.id === clean(payload.streamerId, 40));
+      if (!streamer?.streamer) return fail("Pick a member with the streamer tag.");
+      if (streamer.id === user.id) return fail("Post a streamer other than yourself.");
       const message = cleanBlock(payload.message, 240);
       if (message.length < 8) return fail("Tell them you supported the stream.");
       const recent = db.supports.filter((note) => note.fromId === user.id && note.createdAt > Date.now() - DAY);
-      if (recent.length >= 12) return fail("That is enough support tags for today.");
-      const already = recent.some((note) => note.creatorId === creator.id);
-      if (already) return fail("You already tagged this creator today.");
+      if (recent.length >= 12) return fail("That is enough support posts for today.");
+      const already = recent.some((note) => note.creatorId === streamer.id);
+      if (already) return fail("You already posted this streamer today.");
+      const first = !db.supports.some((note) => note.fromId === user.id && note.creatorId === streamer.id);
       db.supports.push({
         id: nid("sup"),
         fromId: user.id,
-        creatorId: creator.id,
+        creatorId: streamer.id,
         message,
         createdAt: Date.now(),
       });
-      let flash = `${creator.name} is tagged. They can see that you supported the stream.`;
-      if (!creator.supportedBy.includes(user.id)) {
-        creator.supportedBy.push(user.id);
+      let flash = `${streamer.username} is posted. They can see that you supported the stream.`;
+      if (first) {
         user.points += POINTS.support;
-        flash = `${creator.name} is tagged. +${POINTS.support} points.`;
+        flash = `${streamer.username} is posted. +${POINTS.support} points.`;
       }
       return ok(db, user.id, `${flash}${applySwear(user, message)}`);
     }

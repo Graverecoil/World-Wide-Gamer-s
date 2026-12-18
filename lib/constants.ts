@@ -462,16 +462,16 @@ export const RULES = [
     ],
   },
   {
-    title: "Streamers and supported creators",
+    title: "Streamers and supported streams",
     paragraphs: [
       "The streamer floor is for schedules, raids, and live pings. Post a window people can actually meet, not a new time every hour. The site creator, an owner, or a co-owner gives the streamer tag and the gold VIP tag. A member with the streamer tag can post a live link on the streamers floor. That tag does not post a stream on its own. A member with the VIP tag is posted there automatically when they go live on Twitch. A message in the streamer lounge needs the streamer tag, unless you are an owner, a co-owner, or the site creator. A streamer can start a thread on the streamers board without waiting. Members cannot start a thread there. Everyone else can still read and comment. Add your Twitch, Kick, YouTube, and TikTok channels when you join.",
-      "Supported creators is where a member tags a creator to say they supported that stream. Nominate people who show up with respect. Do not pretend to be a creator you are not.",
+      "Supported stream is where any tag posts which streamer they supported. Pick a member who has the streamer tag. Nominate people who show up with respect. Do not pretend to be a creator you are not.",
     ],
   },
   {
     title: "Appreciation, artwork, and clips",
     paragraphs: [
-      "Appreciation is where a streamer tags a member and thanks them for the support. Say it plainly. It is a thank-you, not a trade.",
+      "Appreciation is where a member with the streamer tag thanks the members who supported their live stream. Say it plainly. It is a thank-you, not a trade.",
       "Any member can post a clip from YouTube, Twitch, Kick, or TikTok. Post artwork and clips you made, or that you have permission to share. Credit other people. No stolen art, no gore posted for shock, and no sexual content.",
     ],
   },

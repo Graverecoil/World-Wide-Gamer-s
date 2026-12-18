@@ -3,12 +3,12 @@
 import Link from "next/link";
 import { useState } from "react";
 import { timeAgo } from "@/lib/format";
-import { creatorIsUser, isStreamer } from "@/lib/people";
+import { creatorIsUser } from "@/lib/people";
 import { useForum } from "@/components/forum-provider";
 import { Nameplate, PageHead } from "@/components/ui";
 
 export default function AppreciationPage() {
-  const { user, members, creators, appreciations, act } = useForum();
+  const { user, members, creators, supports, appreciations, act } = useForum();
   const [toName, setToName] = useState("");
   const [message, setMessage] = useState("Thank you for supporting the stream.");
   const [error, setError] = useState("");
@@ -17,19 +17,20 @@ export default function AppreciationPage() {
 
   if (!user) return null;
 
-  const streamer = isStreamer(creators, user);
+  const streamer = user.streamer;
   const mine = creators.find((creator) => creatorIsUser(creator, user));
-  const supporterIds = new Set(mine?.supportedBy ?? []);
+  const supporterIds = new Set(supports.filter((note) => note.creatorId === user.id).map((note) => note.fromId));
+  for (const id of mine?.supportedBy ?? []) supporterIds.add(id);
   const choices = members
-    .filter((member) => member.id !== user.id)
-    .sort((a, b) => Number(supporterIds.has(b.id)) - Number(supporterIds.has(a.id)) || a.username.localeCompare(b.username));
+    .filter((member) => member.id !== user.id && supporterIds.has(member.id))
+    .sort((a, b) => a.username.localeCompare(b.username));
 
   return (
     <div className="wrap stack">
       <PageHead
         kicker="Appreciation"
         title="Thank a member for the support"
-        lede="Streamers tag a member here and say they are thankful. Members read the wall. They do not post on it."
+        lede="Members with the streamer tag thank the people who supported their live stream. Everyone else can read the wall."
       />
       {streamer ? (
         <form
@@ -50,10 +51,8 @@ export default function AppreciationPage() {
           }}
         >
           <h2>Tag a member</h2>
-          <p className="muted">
-            You are posting as {user.username}
-            {mine ? `, listed as ${mine.name}` : ""}. Thank the person who supported you.
-          </p>
+          <p className="muted">You are posting as {user.username}. Thank a member who supported your live stream.</p>
+          {choices.length === 0 ? <p className="muted">Nobody has posted support for your stream yet.</p> : null}
           {error ? <p className="alert">{error}</p> : null}
           <label className="field">
             Member
@@ -62,7 +61,6 @@ export default function AppreciationPage() {
               {choices.map((member) => (
                 <option key={member.id} value={member.username}>
                   {member.username}
-                  {supporterIds.has(member.id) ? " · supported you" : ""}
                 </option>
               ))}
             </select>
@@ -77,12 +75,12 @@ export default function AppreciationPage() {
         </form>
       ) : (
         <section className="panel panel-pad stack">
-          <h2>Streamers post the thanks</h2>
+          <h2>Streamer tag posts the thanks</h2>
           <p>
-            This wall is for a streamer to tag a member and say thank you for the support. Your username needs to match a creator on the supported list before the form opens.
+            This wall is for a member with the streamer tag to thank the people who supported their live stream. The site creator, an owner, or a co-owner gives that tag.
           </p>
           <Link href="/creators" className="text-link">
-            Supported creators
+            Supported stream
           </Link>
         </section>
       )}

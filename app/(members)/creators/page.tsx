@@ -8,8 +8,8 @@ import { canModerate } from "@/lib/types";
 import { Nameplate, PageHead } from "@/components/ui";
 
 export default function CreatorsPage() {
-  const { user, creators, supports, act } = useForum();
-  const [creatorId, setCreatorId] = useState("");
+  const { user, members, creators, supports, act } = useForum();
+  const [streamerId, setStreamerId] = useState("");
   const [message, setMessage] = useState("I supported your stream.");
   const [form, setForm] = useState({ name: "", platform: "Twitch", handle: "", focus: "", blurb: "", schedule: "", link: "" });
   const [error, setError] = useState("");
@@ -19,62 +19,63 @@ export default function CreatorsPage() {
 
   const ordered = [...creators].sort((a, b) => Number(b.official) - Number(a.official) || b.supportedBy.length - a.supportedBy.length);
   const notes = [...supports].sort((a, b) => b.createdAt - a.createdAt);
+  const streamers = members.filter((member) => member.streamer && member.id !== user.id).sort((a, b) => a.username.localeCompare(b.username));
+  const streamerName = (id: string) => members.find((member) => member.id === id)?.username ?? creators.find((creator) => creator.id === id)?.name ?? "a streamer";
 
   return (
     <div className="wrap stack">
       <PageHead
-        kicker="Supported creators"
-        title="Tag a creator you supported"
-        lede="Pick a creator and tell them you supported the stream. The tag stays on their card so they can see who showed up."
+        kicker="Supported stream"
+        title="Post a stream you supported"
+        lede="Any tag can post which streamer they supported. Pick a member with the streamer tag and say you were there for the live."
       />
       <form
-        id="tag-creator"
+        id="supported-stream"
         className="panel panel-pad stack"
         onSubmit={async (event) => {
           event.preventDefault();
           setError("");
           setPending("tag");
           try {
-            await act("tagSupport", { creatorId, message });
+            await act("tagSupport", { streamerId, message });
             setMessage("I supported your stream.");
           } catch (err) {
-            setError(err instanceof Error ? err.message : "Could not tag them");
+            setError(err instanceof Error ? err.message : "Could not post that support");
           } finally {
             setPending("");
           }
         }}
       >
-        <h2>Tag a creator</h2>
-        <p className="muted">One tag per creator each day. The first time you tag someone, it counts as support.</p>
+        <h2>Which streamer</h2>
+        <p className="muted">Any tag can post. One post per streamer each day. The first time you post someone, it counts as support.</p>
         {error ? <p className="alert">{error}</p> : null}
         <label className="field">
-          Creator
-          <select className="select" value={creatorId} onChange={(event) => setCreatorId(event.target.value)} required>
-            <option value="">Choose a creator</option>
-            {ordered.map((creator) => (
-              <option key={creator.id} value={creator.id}>
-                {creator.name} · {creator.platform}
-                {creator.focus ? ` · ${creator.focus}` : ""}
+          Streamer
+          <select className="select" value={streamerId} onChange={(event) => setStreamerId(event.target.value)} required>
+            <option value="">Choose a streamer</option>
+            {streamers.map((member) => (
+              <option key={member.id} value={member.id}>
+                {member.username}
               </option>
             ))}
           </select>
         </label>
+        {streamers.length === 0 ? <p className="muted">No other member has the streamer tag yet.</p> : null}
         <label className="field">
           Message
           <textarea className="textarea" maxLength={240} value={message} onChange={(event) => setMessage(event.target.value)} required />
         </label>
-        <button className="btn btn-primary" type="submit" disabled={pending === "tag" || !creatorId}>
-          {pending === "tag" ? "Tagging…" : "Tag them"}
+        <button className="btn btn-primary" type="submit" disabled={pending === "tag" || !streamerId}>
+          {pending === "tag" ? "Posting…" : "Post support"}
         </button>
       </form>
 
       <div className="shout-list">
-        {notes.length === 0 ? <p className="muted">No support tags yet. Be the first to tell a creator you were there.</p> : null}
+        {notes.length === 0 ? <p className="muted">No supported streams yet. Be the first to say which streamer you were there for.</p> : null}
         {notes.map((note) => {
-          const creator = creators.find((item) => item.id === note.creatorId);
           return (
             <article key={note.id} className="shout panel panel-pad">
-              <p className="kicker">Tagged {creator?.name ?? "a creator"}</p>
+              <p className="kicker">Supported {streamerName(note.creatorId)}</p>
               <p>{note.message}</p>
               <div className="spread">
                 <Nameplate id={note.fromId} />
@@ -123,17 +124,6 @@ export default function CreatorsPage() {
                 {creator.supportedBy.length} {creator.supportedBy.length === 1 ? "member has" : "members have"} tagged support
               </p>
               {latest ? <p>Latest: {latest.message}</p> : null}
-              <button
-                type="button"
-                className="btn btn-ghost btn-small"
-                onClick={() => {
-                  setCreatorId(creator.id);
-                  setError("");
-                  document.getElementById("tag-creator")?.scrollIntoView({ behavior: "smooth", block: "start" });
-                }}
-              >
-                Tag {creator.name}
-              </button>
             </article>
           );
         })}

@@ -27,7 +27,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       ["/chat", "Chat rooms"],
       ["/voice", "Voice chat"],
       ["/streamers", "Streamers"],
-      ["/creators", "Supported creators"],
+      ["/creators", "Supported stream"],
       ["/appreciation", "Appreciation"],
       ["/artwork", "Artwork"],
       ["/clips", "Video clips"],

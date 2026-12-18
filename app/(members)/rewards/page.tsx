@@ -13,7 +13,7 @@ const earnings = [
   ["Post artwork", POINTS.art],
   ["Post a clip", POINTS.clip],
   ["Thank a supporter", POINTS.appreciation],
-  ["Tag a creator you supported", POINTS.support],
+  ["Post a stream you supported", POINTS.support],
   ["First live ping of the day", POINTS.live],
 ] as const;
 
