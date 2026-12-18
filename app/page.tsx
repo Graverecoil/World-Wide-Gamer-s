@@ -20,7 +20,9 @@ const floors = [
 ];
 
 export default async function HomePage() {
-  const edits = (await readDb()).catalogEdits;
+  const edits = await readDb()
+    .then((db) => db.catalogEdits)
+    .catch(() => []);
   const publicFloors = floors
     .map((floor) => {
       const match = FLOOR_ITEMS.find((item) => item.href === floor.href);

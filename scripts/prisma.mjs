@@ -49,6 +49,15 @@ if (args.length === 0) {
 }
 
 const raw = connectionString();
+if (args[0] === "generate" && !raw) {
+  const generated = spawnSync("npx", ["prisma", "generate"], {
+    cwd: root,
+    env: { ...process.env, SUPABASE_URL: "postgresql://placeholder:placeholder@127.0.0.1:5432/placeholder" },
+    stdio: "inherit",
+    shell: true,
+  });
+  process.exit(generated.status ?? 1);
+}
 if (!raw) {
   console.error("Set SUPABASE_URL to the Supabase Postgres connection string.");
   process.exit(1);
