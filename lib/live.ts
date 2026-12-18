@@ -1,5 +1,5 @@
 import { channelUrl } from "@/lib/channels";
-import { POINTS } from "@/lib/constants";
+import { hasGoldVip, POINTS } from "@/lib/constants";
 import { readDb, updateDb } from "@/lib/db";
 import { remoteUrlAllowed } from "@/lib/remote";
 import type { DB, LivePing, LivePlatform, StreamChannels, User } from "@/lib/types";
@@ -157,11 +157,8 @@ async function mapPool<T, R>(items: T[], limit: number, fn: (item: T) => Promise
 function targets(db: DB) {
   const jobs: { user: User; field: keyof StreamChannels; platform: LivePlatform }[] = [];
   for (const user of db.users) {
-    if (!user.streamer || !user.channels) continue;
-    if (user.channels.twitch) jobs.push({ user, field: "twitch", platform: "Twitch" });
-    if (user.channels.kick) jobs.push({ user, field: "kick", platform: "Kick" });
-    if (user.channels.youtube) jobs.push({ user, field: "youtube", platform: "YouTube" });
-    if (user.channels.tiktok) jobs.push({ user, field: "tiktok", platform: "TikTok" });
+    if (!hasGoldVip(user.badges) || !user.channels?.twitch) continue;
+    jobs.push({ user, field: "twitch", platform: "Twitch" });
   }
   return jobs;
 }
@@ -172,8 +169,7 @@ function applyLive(db: DB, checks: Check[]) {
   const next = db.livePings.filter((ping) => {
     if (!ping.auto || !ping.platform) return true;
     const user = db.users.find((member) => member.id === ping.userId);
-    const field = ping.platform.toLowerCase() as keyof StreamChannels;
-    const still = user?.streamer && user.channels?.[field];
+    const still = hasGoldVip(user?.badges) && ping.platform === "Twitch" && Boolean(user?.channels?.twitch);
     if (!still) {
       changed = true;
       return false;

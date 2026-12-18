@@ -1,5 +1,5 @@
 import { readChannels } from "@/lib/channels";
-import { BOARDS, CLIP_GAMES, nameAnimatePair, nameTonePair, PLATFORMS, POINTS, REWARDS, ROOMS, solidColorValue, WARNING_REASONS } from "@/lib/constants";
+import { BOARDS, CLIP_GAMES, GOLD_VIP_BADGE, hasGoldVip, nameAnimatePair, nameTonePair, PLATFORMS, POINTS, REWARDS, ROOMS, solidColorValue, WARNING_REASONS } from "@/lib/constants";
 import { hashPassword, nid, serialize, verifyPassword } from "@/lib/db";
 import { creatorIsUser, isStreamer } from "@/lib/people";
 import { canModerate, canStaffChat, hasFullAccess, type ClientState, type CustomBoard, type DB, type Role, type User } from "@/lib/types";
@@ -666,14 +666,11 @@ export function applyAction(db: DB, user: User, type: string, payload: Record<st
       const target = db.users.find((member) => member.id === clean(payload.id, 40));
       if (!target) return fail("That member is gone.");
       target.streamer = payload.on === true;
-      if (!target.streamer) {
+      if (!target.streamer && !hasGoldVip(target.badges)) {
         db.livePings = db.livePings.filter((ping) => !(ping.auto && ping.userId === target.id));
       }
-      const ready = Object.values(target.channels ?? {}).some(Boolean);
       const flash = target.streamer
-        ? ready
-          ? `${target.username} has the streamer tag. Live channels will post on their own.`
-          : `${target.username} has the streamer tag. They have not added a channel yet.`
+        ? `${target.username} has the streamer tag. They can post a live link on the streamers floor.`
         : `Streamer tag removed from ${target.username}.`;
       return ok(db, user.id, flash);
     }
@@ -685,8 +682,20 @@ export function applyAction(db: DB, user: User, type: string, payload: Record<st
       const on = payload.on === true;
       if (tag === "streamer") {
         target.streamer = on;
+        if (!on && !hasGoldVip(target.badges)) db.livePings = db.livePings.filter((ping) => !(ping.auto && ping.userId === target.id));
+        return ok(db, user.id, on ? `${target.username} has the streamer tag. They can post a live link on the streamers floor.` : `Streamer tag removed from ${target.username}.`);
+      }
+      if (tag === "vip") {
+        const badges = target.badges ?? [];
+        target.badges = on ? (badges.includes(GOLD_VIP_BADGE) ? badges : [...badges, GOLD_VIP_BADGE]) : badges.filter((id) => id !== GOLD_VIP_BADGE);
         if (!on) db.livePings = db.livePings.filter((ping) => !(ping.auto && ping.userId === target.id));
-        return ok(db, user.id, on ? `${target.username} has the streamer tag.` : `Streamer tag removed from ${target.username}.`);
+        const ready = Boolean(target.channels?.twitch);
+        const flash = on
+          ? ready
+            ? `${target.username} has the VIP tag. A live Twitch stream will post on the streamers floor.`
+            : `${target.username} has the VIP tag. They have not added a Twitch channel yet.`
+          : `VIP tag removed from ${target.username}.`;
+        return ok(db, user.id, flash);
       }
       if (tag !== "recruiter" && tag !== "headAdmin" && tag !== "eventOrganiser") return fail("That tag does not exist.");
       target[tag] = on;

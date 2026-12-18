@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { displayName, FLOOR_ITEMS, GROUP_ITEMS, isHidden } from "@/lib/catalog";
-import { boardLabel, BOARDS, WARNING_REASONS } from "@/lib/constants";
+import { boardLabel, BOARDS, hasGoldVip, WARNING_REASONS } from "@/lib/constants";
 import { lastActive, timeAgo } from "@/lib/format";
 import { canModerate, canStaffChat, hasFullAccess, isStaff, roleLabel } from "@/lib/types";
 import { useForum } from "@/components/forum-provider";
@@ -417,15 +417,17 @@ export default function StaffPage() {
                       value={member.role}
                       onChange={(event) => {
                         const value = event.target.value;
-                        if (value === "streamer" || value === "recruiter" || value === "headAdmin" || value === "eventOrganiser") {
+                        if (value === "streamer" || value === "vip" || value === "recruiter" || value === "headAdmin" || value === "eventOrganiser") {
                           const on =
                             value === "streamer"
                               ? !member.streamer
-                              : value === "recruiter"
-                                ? !member.recruiter
-                                : value === "headAdmin"
-                                  ? !member.headAdmin
-                                  : !member.eventOrganiser;
+                              : value === "vip"
+                                ? !hasGoldVip(member.badges)
+                                : value === "recruiter"
+                                  ? !member.recruiter
+                                  : value === "headAdmin"
+                                    ? !member.headAdmin
+                                    : !member.eventOrganiser;
                           void act("setTag", { id: member.id, tag: value, on });
                           return;
                         }
@@ -438,6 +440,7 @@ export default function StaffPage() {
                       <option value="co-owner">Co-owner</option>
                       {user.role === "creator" || user.role === "owner" || member.role === "owner" ? <option value="owner">Owner</option> : null}
                       <option value="streamer">{member.streamer ? "Remove streamer tag" : "Streamer"}</option>
+                      <option value="vip">{hasGoldVip(member.badges) ? "Remove VIP tag" : "VIP"}</option>
                       <option value="recruiter">{member.recruiter ? "Remove recruiter tag" : "Recruiter"}</option>
                       <option value="headAdmin">{member.headAdmin ? "Remove head admin tag" : "Head admin"}</option>
                       <option value="eventOrganiser">{member.eventOrganiser ? "Remove event organiser tag" : "Event organiser"}</option>
@@ -503,20 +506,23 @@ export default function StaffPage() {
                     value=""
                     onChange={(event) => {
                       const value = event.target.value;
-                      if (value !== "streamer" && value !== "recruiter" && value !== "headAdmin" && value !== "eventOrganiser") return;
+                      if (value !== "streamer" && value !== "vip" && value !== "recruiter" && value !== "headAdmin" && value !== "eventOrganiser") return;
                       const on =
                         value === "streamer"
                           ? !member.streamer
-                          : value === "recruiter"
-                            ? !member.recruiter
-                            : value === "headAdmin"
-                              ? !member.headAdmin
-                              : !member.eventOrganiser;
+                          : value === "vip"
+                            ? !hasGoldVip(member.badges)
+                            : value === "recruiter"
+                              ? !member.recruiter
+                              : value === "headAdmin"
+                                ? !member.headAdmin
+                                : !member.eventOrganiser;
                       void act("setTag", { id: member.id, tag: value, on });
                     }}
                   >
                     <option value="">Tags</option>
                     <option value="streamer">{member.streamer ? "Remove streamer tag" : "Streamer"}</option>
+                    <option value="vip">{hasGoldVip(member.badges) ? "Remove VIP tag" : "VIP"}</option>
                     <option value="recruiter">{member.recruiter ? "Remove recruiter tag" : "Recruiter"}</option>
                     <option value="headAdmin">{member.headAdmin ? "Remove head admin tag" : "Head admin"}</option>
                     <option value="eventOrganiser">{member.eventOrganiser ? "Remove event organiser tag" : "Event organiser"}</option>

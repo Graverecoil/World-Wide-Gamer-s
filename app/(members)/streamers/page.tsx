@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { hasGoldVip } from "@/lib/constants";
 import { safeHref, timeAgo, visibleLive } from "@/lib/format";
 import { useForum } from "@/components/forum-provider";
 import { Nameplate, PageHead } from "@/components/ui";
@@ -19,7 +20,7 @@ export default function StreamersPage() {
       <PageHead
         kicker="Streamers"
         title="Who is on, and when"
-        lede="Tagged streamers are posted here automatically when they go live on Twitch, Kick, YouTube, or TikTok. They can still drop a manual ping. Everyone else can read."
+        lede="Members with the streamer tag can post a live link here. Members with the VIP tag are posted here automatically when they go live on Twitch. Everyone else can read."
       />
       <div className="row">
         <Link className="btn btn-ghost btn-small" href="/boards/streamers">
@@ -54,7 +55,7 @@ export default function StreamersPage() {
         >
           <h2>I&apos;m live</h2>
           <p className="muted">
-            Channels on your profile are checked about once a minute. A manual ping stays for 8 hours. The first live post each day is worth points.
+            This post is manual. The streamer tag does not auto-post a live stream. A VIP tag posts Twitch on its own. A manual ping stays for 8 hours. The first live post each day is worth points.
           </p>
           {error ? <p className="alert">{error}</p> : null}
           <label className="field">
@@ -72,7 +73,11 @@ export default function StreamersPage() {
         ) : (
           <section className="panel panel-pad stack">
             <h2>I&apos;m live</h2>
-            <p>Add your channels on your profile. Staff give the streamer tag from Staff ops, and then a live stream on Twitch, Kick, YouTube, or TikTok is posted here for you. You can still read who is on.</p>
+            <p>
+              {user && hasGoldVip(user.badges)
+                ? "Your VIP tag posts a Twitch stream here when you go live. Add your Twitch channel on your profile. The streamer tag is what lets you post a link by hand."
+                : "The streamer tag lets you post a live link here yourself. The VIP tag is gold, and the site creator, an owner, or a co-owner can give it. A VIP member's Twitch stream is posted here when they go live. You can still read who is on."}
+            </p>
           </section>
         )}
         <section className="panel panel-pad stack">

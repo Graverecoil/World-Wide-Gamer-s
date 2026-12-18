@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { badgeLabel, nameColorValue, shownBadges } from "@/lib/constants";
+import { badgeLabel, hasGoldVip, nameColorValue, shownBadges } from "@/lib/constants";
 import { roleLabel, type PublicUser } from "@/lib/types";
 import { safeHref } from "@/lib/format";
 import { useForum } from "@/components/forum-provider";
@@ -50,10 +50,11 @@ export function PageHead({ kicker, title, lede, titleColor, titleColor2, titleAn
   );
 }
 
-export function RankTags({ person }: { person: Pick<PublicUser, "role" | "streamer" | "recruiter" | "headAdmin" | "eventOrganiser" | "vip"> }) {
+export function RankTags({ person }: { person: Pick<PublicUser, "role" | "streamer" | "recruiter" | "headAdmin" | "eventOrganiser" | "vip" | "badges"> }) {
   return (
     <>
       <span className={`pill pill-${person.role}`}>{roleLabel(person.role)}</span>
+      {hasGoldVip(person.badges) ? <span className="pill pill-gold-vip">VIP</span> : null}
       {person.vip ? <span className="pill pill-vip">VIP</span> : null}
       {person.headAdmin ? <span className="pill pill-head-admin">Head admin</span> : null}
       {person.recruiter ? <span className="pill pill-recruiter">Recruiter</span> : null}

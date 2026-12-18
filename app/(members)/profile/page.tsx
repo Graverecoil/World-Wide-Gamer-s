@@ -177,7 +177,7 @@ export default function ProfilePage() {
         }}
       >
         <h2>Streaming channels</h2>
-        <p className="muted">Leave a platform blank if you do not stream there. These are watched after you have the streamer tag.</p>
+        <p className="muted">Leave a platform blank if you do not stream there. Twitch is posted on the streamers floor when you have the VIP tag and you go live. The streamer tag lets you post a link there yourself.</p>
         {channelError ? <p className="alert">{channelError}</p> : null}
         <div className="form-grid two">
           <label className="field">

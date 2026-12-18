@@ -83,7 +83,7 @@ export default function SignupPage() {
               <input className="input" type="password" autoComplete="new-password" minLength={8} value={confirm} onChange={(event) => setConfirm(event.target.value)} required />
             </label>
             <p className="muted span-all">
-              Streaming channels are optional. After staff give you the streamer tag, a live stream on Twitch, Kick, YouTube, or TikTok is posted on the streamers floor for you.
+              Streaming channels are optional. The streamer tag lets you post a live link on the streamers floor. The VIP tag posts your Twitch stream there when you go live. The site creator, an owner, or a co-owner gives both tags.
             </p>
             <label className="field">
               Twitch

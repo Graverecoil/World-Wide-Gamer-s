@@ -128,10 +128,16 @@ export const REWARDS = [
     id: "platinum-vip",
     name: "Platinum Sparkle VIP",
     cost: 500,
-    description: "A platinum VIP tag that sparkles beside your name. Cosmetic only.",
+    description: "A platinum VIP tag that sparkles beside your name. Cosmetic only. It does not post a live stream.",
     vip: true,
   },
 ] as const;
+
+export const GOLD_VIP_BADGE = "gold-vip";
+
+export function hasGoldVip(badges: string[] | null | undefined) {
+  return badges?.includes(GOLD_VIP_BADGE) === true;
+}
 
 export type Reward = (typeof REWARDS)[number];
 
@@ -140,7 +146,7 @@ export function badgeLabel(id: string) {
 }
 
 export function shownBadges(badges: string[]) {
-  return badges.filter((id) => id !== "platinum-vip" && id !== "name-colour" && id !== "two-tone" && id !== "name-animate" && id !== "highlight" && id !== "neon-tag" && id !== "recruit" && id !== "night-owl");
+  return badges.filter((id) => id !== "platinum-vip" && id !== GOLD_VIP_BADGE && id !== "name-colour" && id !== "two-tone" && id !== "name-animate" && id !== "highlight" && id !== "neon-tag" && id !== "recruit" && id !== "night-owl");
 }
 
 export const BOARDS = [
@@ -458,7 +464,7 @@ export const RULES = [
   {
     title: "Streamers and supported creators",
     paragraphs: [
-      "The streamer floor is for schedules, raids, and live pings. Post a window people can actually meet, not a new time every hour. Staff give the streamer tag. Only tagged streamers can post a live ping. A message in the streamer lounge needs the streamer tag, unless you are an owner, a co-owner, or the site creator. A streamer can start a thread on the streamers board without waiting. Members cannot start a thread there. Everyone else can still read and comment. Add your Twitch, Kick, YouTube, and TikTok channels when you join. After you have the streamer tag, a live stream on those channels is posted here for you.",
+      "The streamer floor is for schedules, raids, and live pings. Post a window people can actually meet, not a new time every hour. The site creator, an owner, or a co-owner gives the streamer tag and the gold VIP tag. A member with the streamer tag can post a live link on the streamers floor. That tag does not post a stream on its own. A member with the VIP tag is posted there automatically when they go live on Twitch. A message in the streamer lounge needs the streamer tag, unless you are an owner, a co-owner, or the site creator. A streamer can start a thread on the streamers board without waiting. Members cannot start a thread there. Everyone else can still read and comment. Add your Twitch, Kick, YouTube, and TikTok channels when you join.",
       "Supported creators is where a member tags a creator to say they supported that stream. Nominate people who show up with respect. Do not pretend to be a creator you are not.",
     ],
   },
@@ -479,7 +485,7 @@ export const RULES = [
   {
     title: "Staff",
     paragraphs: [
-      "The site creator built the forum and has full permissions. Owner and co-owner have those same permissions. Those three can start a thread and comment anywhere on the forum, including staff areas and the streamer lounge. The site creator rank stays with the builder. The site creator and anyone with the owner tag can give that tag to a member. Recruiter, head admin, and event organiser are tags the site creator, an owner, or a co-owner can give. Those same ranks can add a board or a floor from staff ops. Every tag except the member tag can enter staff chat. Owners chat stays with owners, co-owners, and the site creator. An admin can edit and remove threads and comments. Banning or removing a member needs the site creator, an owner, or a co-owner. A moderator can enter staff chat and has no other tools. Members can read bulletin threads and reply.",
+      "The site creator built the forum and has full permissions. Owner and co-owner have those same permissions. Those three can start a thread and comment anywhere on the forum, including staff areas and the streamer lounge. The site creator rank stays with the builder. The site creator and anyone with the owner tag can give that tag to a member. Recruiter, head admin, event organiser, streamer, and VIP are tags the site creator, an owner, or a co-owner can give. The VIP tag is gold. It posts a member's Twitch stream on the streamers floor when they go live. It does not open staff chat. Those same ranks can add a board or a floor from staff ops. Staff chat is for every rank above member, and for recruiter, head admin, and event organiser. Owners chat stays with owners, co-owners, and the site creator. An admin can edit and remove threads and comments. Banning or removing a member needs the site creator, an owner, or a co-owner. A moderator can enter staff chat and has no other tools. Members can read bulletin threads and reply.",
       "If you disagree with a removal, reply calmly on the community bulletin. Do not turn a chat room into the appeal.",
     ],
   },
