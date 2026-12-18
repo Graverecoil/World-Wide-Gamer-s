@@ -85,9 +85,12 @@ export default function RewardsPage() {
           const pairReady = !!toneA && !!toneB && toneA !== toneB;
           const animPairReady = !!animA && !!animB && animA !== animB;
           const toneSaved = picksTone && owned && !user.nameAnimate && toneA === user.nameColor && toneB === user.nameColor2 && !!user.nameColor2;
-          const colorSaved = picksColor && !!color && !user.nameColor2 && !user.nameAnimate && color === user.nameColor;
+          const colorSaved = picksColor && owned && !!color && !user.nameColor2 && !user.nameAnimate && color === user.nameColor;
           const animSaved = picksAnimate && owned && user.nameAnimate && animA === user.nameColor && animB === user.nameColor2 && !!user.nameColor2;
           const short = !owned && user.points < reward.cost;
+          const needsColor = !owned && picksColor && !color;
+          const needsTone = !owned && picksTone && !pairReady;
+          const needsAnim = !owned && picksAnimate && !animPairReady;
           return (
             <article key={reward.id} className="reward-card panel panel-pad stack">
               <p className="kicker">{reward.cost} pts</p>
@@ -192,9 +195,21 @@ export default function RewardsPage() {
               <p>{reward.description}</p>
               <button
                 type="button"
-                className="btn btn-primary"
-                disabled={pending === reward.id || short || (picksColor ? !color || colorSaved : picksTone ? !pairReady || toneSaved : picksAnimate ? !animPairReady || animSaved : owned)}
+                className={`btn btn-primary${pending === reward.id ? " is-busy" : ""}`}
+                disabled={pending === reward.id || short || (picksColor ? owned && (!color || colorSaved) : picksTone ? owned && (!pairReady || toneSaved) : picksAnimate ? owned && (!animPairReady || animSaved) : owned)}
                 onClick={async () => {
+                  if (needsColor) {
+                    setError("Pick a colour for your name, then redeem.");
+                    return;
+                  }
+                  if (needsTone) {
+                    setError(toneA && toneB && toneA === toneB ? "Pick two different colours." : "Pick a start colour and an end colour, then redeem.");
+                    return;
+                  }
+                  if (needsAnim) {
+                    setError(animA && animB && animA === animB ? "Pick two different colours." : "Pick a start colour and an end colour, then redeem.");
+                    return;
+                  }
                   const changing = owned && (picksColor || picksTone || picksAnimate);
                   const confirmText = picksAnimate
                     ? `Spend ${reward.cost} points on an animated name?`
@@ -236,7 +251,11 @@ export default function RewardsPage() {
                         ? "Owned"
                         : short
                           ? "Need more points"
-                          : "Redeem"}
+                          : needsColor
+                            ? "Pick a colour"
+                            : needsTone || needsAnim
+                              ? "Pick two colours"
+                              : "Redeem"}
               </button>
             </article>
           );

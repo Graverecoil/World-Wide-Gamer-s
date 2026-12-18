@@ -612,7 +612,8 @@ h1 .has-name-animate,
 .btn-ghost { background: transparent; border-color: rgba(180, 200, 230, 0.28); color: var(--ink); }
 .btn-danger { background: transparent; border-color: rgba(255, 36, 72, 0.55); color: #ffb3c0; }
 .btn-small { padding: 8px 12px; }
-.btn:disabled { opacity: 0.55; cursor: wait; }
+.btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.btn.is-busy:disabled { cursor: wait; }
 .check { display: flex; gap: 10px; align-items: flex-start; text-transform: none; letter-spacing: 0; font-family: var(--font-body), sans-serif; color: var(--ink); }
 .alert, .flash { margin: 0; padding: 10px 12px; border-radius: 12px; }
 .warning-note { margin: 0 0 16px; border-color: rgba(255, 36, 72, 0.45); }
