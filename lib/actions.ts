@@ -6,6 +6,7 @@ import { canModerate, canStaffChat, hasFullAccess, type ClientState, type Custom
 import { hasSwear } from "@/lib/language";
 import { clipPostError, normalizeClipInput } from "@/lib/clip-media";
 import { isHidden, knownCatalogKey } from "@/lib/catalog";
+import { platformFromLive } from "@/lib/format";
 import { clean, cleanBlock, EMAIL, parseImage, safeHttpUrl, USERNAME } from "@/lib/validate";
 
 const DAY = 86400_000;
@@ -710,7 +711,8 @@ export function applyAction(db: DB, user: User, type: string, payload: Record<st
       const url = rawUrl ? safeHttpUrl(rawUrl) : "";
       if (title.length < 3) return fail("Say what you are playing.");
       if (rawUrl && !url) return fail("Stream links need to be a valid URL.");
-      db.livePings.push({ id: nid("live"), userId: user.id, title, url, createdAt: Date.now() });
+      const platform = platformFromLive(url) ?? undefined;
+      db.livePings.push({ id: nid("live"), userId: user.id, title, url, createdAt: Date.now(), platform });
       const cutoff = Date.now() - DAY;
       db.livePings = db.livePings.filter((ping) => ping.auto || ping.createdAt >= cutoff);
       const today = dayKey();

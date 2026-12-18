@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { hasGoldVip } from "@/lib/constants";
-import { safeHref, timeAgo, visibleLive } from "@/lib/format";
+import { LIVE_AREAS, platformFromLive, safeHref, timeAgo, visibleLive } from "@/lib/format";
 import { useForum } from "@/components/forum-provider";
 import { Nameplate, PageHead } from "@/components/ui";
 
@@ -14,6 +14,7 @@ export default function StreamersPage() {
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const live = visibleLive(livePings);
+  const other = live.filter((ping) => !platformFromLive(ping.url, ping.platform));
 
   return (
     <div className="wrap stack">
@@ -34,8 +35,7 @@ export default function StreamersPage() {
         </Link>
       </div>
 
-      <div className="split">
-        {user?.streamer ? (
+      {user?.streamer ? (
         <form
           className="panel panel-pad stack"
           onSubmit={async (event) => {
@@ -55,7 +55,7 @@ export default function StreamersPage() {
         >
           <h2>I&apos;m live</h2>
           <p className="muted">
-            This post is manual. The streamer tag does not auto-post a live stream. A VIP tag posts Twitch on its own. A manual ping stays for 8 hours. The first live post each day is worth points.
+            This post is manual. A Twitch, TikTok, Kick, or YouTube link shows in that area below. A VIP tag posts Twitch on its own. A manual ping stays for 8 hours. The first live post each day is worth points.
           </p>
           {error ? <p className="alert">{error}</p> : null}
           <label className="field">
@@ -64,7 +64,7 @@ export default function StreamersPage() {
           </label>
           <label className="field">
             Stream link, if you have one
-            <input className="input" value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://" />
+            <input className="input" value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://twitch.tv/yourname" />
           </label>
           <button className="btn btn-primary" type="submit" disabled={pending}>
             {pending ? "Posting…" : "Ping the floor"}
@@ -80,27 +80,56 @@ export default function StreamersPage() {
             </p>
           </section>
         )}
-        <section className="panel panel-pad stack">
-          <h2>Live now</h2>
-          {live.length === 0 ? <p className="muted">Nobody is pinged in. Be the first tonight.</p> : null}
-          {live.map((ping) => {
-            const href = ping.url ? safeHref(ping.url) : undefined;
+
+      <section className="stack">
+        <h2>Live streams</h2>
+        <div className="live-areas">
+          {LIVE_AREAS.map((platform) => {
+            const posts = live.filter((ping) => platformFromLive(ping.url, ping.platform) === platform);
             return (
-              <article key={ping.id} className="live-item">
-                <Nameplate id={ping.userId} />
-                {ping.platform ? <span className="pill">{ping.platform}</span> : null}
-                <p>{ping.title}</p>
-                <p className="muted">{timeAgo(ping.createdAt)}</p>
-                {href ? (
-                  <a className="text-link" href={href} target="_blank" rel="noreferrer">
-                    Open stream
-                  </a>
-                ) : null}
-              </article>
+              <section key={platform} className="panel panel-pad stack live-area" data-platform={platform}>
+                <h2>{platform}</h2>
+                {posts.length === 0 ? <p className="muted">Nobody is live on {platform}.</p> : null}
+                {posts.map((ping) => {
+                  const href = ping.url ? safeHref(ping.url) : undefined;
+                  return (
+                    <article key={ping.id} className="live-item">
+                      <Nameplate id={ping.userId} />
+                      <p>{ping.title}</p>
+                      <p className="muted">{timeAgo(ping.createdAt)}</p>
+                      {href ? (
+                        <a className="text-link" href={href} target="_blank" rel="noreferrer">
+                          Open stream
+                        </a>
+                      ) : null}
+                    </article>
+                  );
+                })}
+              </section>
             );
           })}
-        </section>
-      </div>
+        </div>
+        {other.length > 0 ? (
+          <section className="panel panel-pad stack">
+            <h2>Other</h2>
+            {other.map((ping) => {
+              const href = ping.url ? safeHref(ping.url) : undefined;
+              return (
+                <article key={ping.id} className="live-item">
+                  <Nameplate id={ping.userId} />
+                  <p>{ping.title}</p>
+                  <p className="muted">{timeAgo(ping.createdAt)}</p>
+                  {href ? (
+                    <a className="text-link" href={href} target="_blank" rel="noreferrer">
+                      Open stream
+                    </a>
+                  ) : null}
+                </article>
+              );
+            })}
+          </section>
+        ) : null}
+      </section>
 
       <section className="stack">
         <h2>Windows the crew already knows</h2>

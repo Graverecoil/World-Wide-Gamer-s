@@ -696,6 +696,11 @@ h1 .has-name-animate,
 .earn-list li, .roster > div { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .points-input { width: 5.5rem; flex: 0 0 auto; padding: 8px 10px; }
 .earn-list b.loss { color: #ffb3c0; }
+.live-areas { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.live-area[data-platform="Twitch"] { box-shadow: inset 3px 0 0 var(--purple); }
+.live-area[data-platform="TikTok"] { box-shadow: inset 3px 0 0 var(--cyan); }
+.live-area[data-platform="Kick"] { box-shadow: inset 3px 0 0 var(--blue); }
+.live-area[data-platform="YouTube"] { box-shadow: inset 3px 0 0 var(--red); }
 .live-item, .shout { display: flex; flex-direction: column; gap: 8px; }
 .rules-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 12px; }
 .rules-end { height: 1px; }
@@ -709,7 +714,7 @@ h1 .has-name-animate,
 ::-webkit-scrollbar-thumb { background: #243044; border-radius: 99px; }
 
 @media (max-width: 900px) {
-  .hero-panel, .auth-grid, .split, .pillars, .stats, .form-grid.two, .chat-layout { grid-template-columns: 1fr; }
+  .hero-panel, .auth-grid, .split, .pillars, .stats, .form-grid.two, .chat-layout, .live-areas { grid-template-columns: 1fr; }
   .chat-layout { height: auto; }
   .messages { max-height: 62vh; }
   .board-row, .staff-row { grid-template-columns: 1fr; }

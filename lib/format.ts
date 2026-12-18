@@ -1,4 +1,21 @@
-import type { Thread } from "@/lib/types";
+import type { LivePlatform, Thread } from "@/lib/types";
+
+export const LIVE_AREAS: LivePlatform[] = ["Twitch", "TikTok", "Kick", "YouTube"];
+
+export function platformFromLive(url: string | undefined, platform?: string | null): LivePlatform | null {
+  if (platform === "Twitch" || platform === "TikTok" || platform === "Kick" || platform === "YouTube") return platform;
+  if (!url) return null;
+  try {
+    const host = new URL(url).hostname.replace(/^www\./, "").toLowerCase();
+    if (host === "twitch.tv" || host.endsWith(".twitch.tv")) return "Twitch";
+    if (host === "tiktok.com" || host.endsWith(".tiktok.com")) return "TikTok";
+    if (host === "kick.com" || host.endsWith(".kick.com")) return "Kick";
+    if (host === "youtube.com" || host === "youtu.be" || host.endsWith(".youtube.com") || host.endsWith(".youtu.be")) return "YouTube";
+  } catch {
+    return null;
+  }
+  return null;
+}
 
 export function visibleLive<T extends { auto?: boolean; createdAt: number }>(pings: T[], now = Date.now()) {
   const windowMs = 8 * 3600_000;
