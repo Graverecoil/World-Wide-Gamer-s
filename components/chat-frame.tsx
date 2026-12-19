@@ -145,21 +145,24 @@ export function ChatFrame({ active }: { active?: string }) {
                 <article key={message.id} className="bubble">
                   <div className="spread">
                     <Nameplate id={message.authorId} />
-                    <span className="muted">{timeAgo(message.createdAt)}</span>
+                    <div className="bubble-meta">
+                      <span className="muted">{timeAgo(message.createdAt)}</span>
+                      {(message.authorId === user.id || canModerate(user.role)) && !message.id.startsWith("local-") ? (
+                        <button
+                          type="button"
+                          className="bubble-remove"
+                          onClick={async () => {
+                            if (!window.confirm("Remove this message?")) return;
+                            await act("deleteMessage", { id: message.id });
+                            setFresh((current) => (current ? current.filter((item) => item.id !== message.id) : current));
+                          }}
+                        >
+                          Remove
+                        </button>
+                      ) : null}
+                    </div>
                   </div>
                   <p className="post-body">{message.body}</p>
-                  {message.authorId === user.id || canModerate(user.role) ? (
-                    <button
-                      type="button"
-                      className="btn btn-danger btn-small"
-                      onClick={async () => {
-                        if (!window.confirm("Remove this message?")) return;
-                        await act("deleteMessage", { id: message.id });
-                      }}
-                    >
-                      Remove
-                    </button>
-                  ) : null}
                 </article>
               ))}
             </div>
