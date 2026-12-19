@@ -1,20 +1,29 @@
 import { emptyState, readDb, serialize, updateDb } from "@/lib/db";
 import { ensureLiveWatch } from "@/lib/live";
-import { currentUser, withoutSession } from "@/lib/session";
+import { sessionToken, userForToken, withoutSession } from "@/lib/session";
+import type { User } from "@/lib/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   await ensureLiveWatch();
-  const { user } = await currentUser();
+  const token = await sessionToken();
+  if (!token) return Response.json(emptyState());
+  let db;
+  try {
+    db = await readDb();
+  } catch {
+    return Response.json({ error: "The forum is busy. Try again." }, { status: 503 });
+  }
+  const user = userForToken(db, token) as User | null;
   if (!user) return Response.json(emptyState());
   if (user.banned) {
-    await updateDb((db) => {
-      db.sessions = db.sessions.filter((session) => session.userId !== user.id);
+    await updateDb((next) => {
+      next.sessions = next.sessions.filter((session) => session.userId !== user.id);
       return { ok: true };
     });
     return withoutSession(emptyState());
   }
-  return Response.json(serialize(await readDb(), user.id));
+  return Response.json(serialize(db, user.id));
 }

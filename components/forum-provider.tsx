@@ -72,10 +72,16 @@ export function ForumProvider({ children }: { children: React.ReactNode }) {
   const refresh = useCallback(async () => {
     try {
       const response = await fetch("/api/state", { cache: "no-store" });
-      const data = (await response.json()) as Partial<ClientState>;
+      if (response.status === 401) {
+        setState(EMPTY);
+        return;
+      }
+      if (!response.ok) return;
+      const data = (await response.json()) as Partial<ClientState> & { error?: string };
+      if (!data || typeof data !== "object" || !("user" in data) || data.error) return;
       setState(pick(data));
     } catch {
-      setState(EMPTY);
+      // A dropped refresh must not sign the member out. The next poll tries again.
     } finally {
       setLoading(false);
     }

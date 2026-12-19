@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { roomBySlug, ROOMS } from "@/lib/constants";
-import { canModerate, canStaffChat, hasFullAccess } from "@/lib/types";
+import { canModerate, canStaffChat, hasFullAccess, type ChatMessage } from "@/lib/types";
 import { timeAgo } from "@/lib/format";
 import { useForum } from "@/components/forum-provider";
 import { Nameplate } from "@/components/ui";
@@ -15,20 +15,51 @@ export function ChatFrame({ active }: { active?: string }) {
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const [codOpen, setCodOpen] = useState<boolean | null>(null);
+  const [fresh, setFresh] = useState<ChatMessage[] | null>(null);
+  const [optimistic, setOptimistic] = useState<ChatMessage[]>([]);
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const staffLocked = !!room?.staffOnly && !canStaffChat(user);
   const ownersLocked = !!room?.ownersOnly && !hasFullAccess(user?.role);
   const locked = staffLocked || ownersLocked;
-  const visible = room && !locked ? messages.filter((message) => message.room === room.slug).sort((a, b) => a.createdAt - b.createdAt) : [];
+  const stored = room && !locked ? messages.filter((message) => message.room === room.slug) : [];
+  const incoming = fresh ?? stored;
+  const visible = room && !locked
+    ? [...incoming, ...optimistic.filter((item) => !incoming.some((message) => message.authorId === item.authorId && message.body === item.body))].sort((a, b) => a.createdAt - b.createdAt)
+    : [];
+
+  useEffect(() => {
+    setFresh(null);
+    setOptimistic([]);
+  }, [active]);
 
   useEffect(() => {
     if (!room || locked) return;
-    const timer = window.setInterval(() => {
-      void refresh();
-    }, 4000);
-    return () => window.clearInterval(timer);
-  }, [room, locked, refresh]);
+    let cancel = false;
+    let running = false;
+    const pull = async () => {
+      if (running) return;
+      running = true;
+      try {
+        const response = await fetch(`/api/chat?room=${encodeURIComponent(room.slug)}`, { cache: "no-store" });
+        if (!response.ok) return;
+        const data = (await response.json()) as { messages?: ChatMessage[] };
+        if (cancel || !Array.isArray(data.messages)) return;
+        setFresh(data.messages);
+        setOptimistic((current) => current.filter((item) => !data.messages?.some((message) => message.authorId === item.authorId && message.body === item.body)));
+      } catch {
+        // Keep the messages already on screen.
+      } finally {
+        running = false;
+      }
+    };
+    void pull();
+    const timer = window.setInterval(() => void pull(), 1000);
+    return () => {
+      cancel = true;
+      window.clearInterval(timer);
+    };
+  }, [room, locked]);
 
   useEffect(() => {
     const el = scroller.current;
@@ -139,13 +170,32 @@ export function ChatFrame({ active }: { active?: string }) {
               className="composer-bar"
               onSubmit={async (event) => {
                 event.preventDefault();
+                const text = body.trim();
+                if (!text || pending) return;
+                const draft: ChatMessage = { id: `local-${Date.now()}`, room: room.slug, authorId: user.id, body: text, createdAt: Date.now() };
                 setError("");
                 setPending(true);
+                setOptimistic((current) => [...current, draft]);
+                setBody("");
+                stick.current = true;
                 try {
-                  await act("sendMessage", { room: room.slug, body });
-                  setBody("");
-                  stick.current = true;
+                  const response = await fetch("/api/chat", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ room: room.slug, body: text }),
+                  });
+                  const data = (await response.json()) as { error?: string; message?: ChatMessage };
+                  if (!response.ok || !data.message) throw new Error(data.error || "Could not send");
+                  setFresh((current) => {
+                    const base = current ?? stored;
+                    if (base.some((message) => message.id === data.message?.id)) return base;
+                    return [...base, data.message as ChatMessage];
+                  });
+                  setOptimistic((current) => current.filter((item) => item.id !== draft.id));
+                  void refresh();
                 } catch (err) {
+                  setOptimistic((current) => current.filter((item) => item.id !== draft.id));
+                  setBody(text);
                   setError(err instanceof Error ? err.message : "Could not send");
                 } finally {
                   setPending(false);

@@ -237,10 +237,28 @@ function opened(state: { db: DB; marker: string }) {
 
 export async function readDb(): Promise<DB> {
   prepare();
-  return withForum((state) => {
-    const next = opened(state);
-    return { result: next.ready.db, write: next.ready.changed, db: next.ready.db, before: next.before, marker: next.ready.marker };
-  });
+  const peek = await withForum(
+    (state) => {
+      const next = opened(state);
+      return {
+        result: { db: next.ready.db, changed: next.ready.changed },
+        write: false,
+        db: next.ready.db,
+        before: next.before,
+        marker: next.ready.marker,
+      };
+    },
+    { lock: false },
+  );
+  if (!peek.changed) return peek.db;
+  await updateDb(() => ({ ok: true }));
+  return withForum(
+    (state) => {
+      const next = opened(state);
+      return { result: next.ready.db, write: false, db: next.ready.db, before: next.before, marker: next.ready.marker };
+    },
+    { lock: false },
+  );
 }
 
 export function updateDb<T extends object>(fn: (db: DB) => T): Promise<T> {

@@ -769,7 +769,9 @@ function boardRow(board: CustomBoard) {
 
 export async function withForum<T>(
   fn: (state: { db: DB; marker: string }) => { result: T; write: boolean; db: DB; before: DB; marker: string },
+  options?: { lock?: boolean },
 ): Promise<T> {
+  const lock = options?.lock !== false;
   try {
     return await prisma.$transaction(
       async (tx) => {
@@ -782,7 +784,7 @@ export async function withForum<T>(
             if (code !== "P2002") throw error;
           }
         }
-        await tx.$queryRaw`SELECT id FROM site_meta WHERE id = 1 FOR UPDATE`;
+        if (lock) await tx.$queryRaw`SELECT id FROM site_meta WHERE id = 1 FOR UPDATE`;
         const loaded = await loadForum(tx);
         const outcome = fn(loaded);
         if (outcome.write) await saveForum(tx, outcome.before, outcome.db, loaded.marker, outcome.marker);

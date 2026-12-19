@@ -1,15 +1,15 @@
 import { applyAction } from "@/lib/actions";
 import { updateDb } from "@/lib/db";
 import { crossSite } from "@/lib/guard";
-import { currentUser } from "@/lib/session";
+import { sessionToken } from "@/lib/session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   if (crossSite(request)) return Response.json({ error: "That request was refused." }, { status: 403 });
-  const { token, user } = await currentUser();
-  if (!token || !user) return Response.json({ error: "Log in first." }, { status: 401 });
+  const token = await sessionToken();
+  if (!token) return Response.json({ error: "Log in first." }, { status: 401 });
 
   const body = (await request.json().catch(() => null)) as { type?: unknown; payload?: unknown } | null;
   if (!body || typeof body.type !== "string") return Response.json({ error: "Bad request." }, { status: 400 });
