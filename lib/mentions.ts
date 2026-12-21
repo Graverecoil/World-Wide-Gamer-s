@@ -1,8 +1,8 @@
 import { BOARDS, ROOMS } from "@/lib/constants";
 import { nid } from "@/lib/db";
+import { taggedNames } from "@/lib/mention-query";
 import { canStaffChat, hasFullAccess, type DB, type User } from "@/lib/types";
 
-const TAG = /@\(([^)]{1,40})\)/g;
 const EVERYONE = /@everyone\b/i;
 const KEEP_SEEN_MS = 7 * 86400_000;
 
@@ -10,14 +10,7 @@ export function wantsEveryone(text: string) {
   return EVERYONE.test(text);
 }
 
-export function taggedNames(text: string) {
-  const names: string[] = [];
-  for (const match of text.matchAll(TAG)) {
-    const name = match[1]?.replace(/\s+/g, " ").trim() ?? "";
-    if (name) names.push(name);
-  }
-  return names;
-}
+export { taggedNames };
 
 export function mentionDenied(user: User, text: string) {
   if (wantsEveryone(text) && !hasFullAccess(user.role)) {

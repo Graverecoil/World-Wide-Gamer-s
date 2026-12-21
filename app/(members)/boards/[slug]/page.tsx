@@ -9,6 +9,7 @@ import { canModerate, hasFullAccess } from "@/lib/types";
 import { lastActive, timeAgo } from "@/lib/format";
 import { useForum } from "@/components/forum-provider";
 import { PageHead, nameColorAttrs } from "@/components/ui";
+import { MentionField } from "@/components/mention-field";
 
 export default function BoardPage() {
   const params = useParams<{ slug: string }>();
@@ -78,13 +79,13 @@ export default function BoardPage() {
         {error ? <p className="alert">{error}</p> : null}
         <label className="field">
           Title
-          <input className="input" maxLength={80} value={title} onChange={(event) => setTitle(event.target.value)} required />
+          <MentionField value={title} onChange={setTitle} maxLength={80} required ariaLabel="Thread title" />
         </label>
         <label className="field">
           Post
-          <textarea className="textarea" maxLength={2000} value={body} onChange={(event) => setBody(event.target.value)} required />
+          <MentionField value={body} onChange={setBody} maxLength={2000} multiline required ariaLabel="Thread post" />
         </label>
-        <p className="muted">Tag a member with @(name) to ping them.</p>
+        <p className="muted">Type @ and pick a member to ping them.</p>
         {needsApproval ? <p className="muted">An owner, co-owner, or admin approves this before the crew can see it.</p> : null}
         <button className="btn btn-primary" type="submit" disabled={pending}>
           {pending ? "Posting…" : needsApproval ? "Send for approval" : "Post to the board"}

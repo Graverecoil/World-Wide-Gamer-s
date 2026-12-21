@@ -8,6 +8,7 @@ import { timeAgo } from "@/lib/format";
 import { useForum } from "@/components/forum-provider";
 import { Nameplate } from "@/components/ui";
 import { MentionText } from "@/components/mention-text";
+import { MentionField } from "@/components/mention-field";
 
 export function ChatFrame({ active }: { active?: string }) {
   const { user, messages, pings, act, refresh } = useForum();
@@ -207,13 +208,12 @@ export function ChatFrame({ active }: { active?: string }) {
                 }
               }}
             >
-              <input
-                className="input"
+              <MentionField
                 value={body}
+                onChange={setBody}
                 maxLength={400}
-                placeholder={`Message ${room.name}. Tag with @(name)`}
-                onChange={(event) => setBody(event.target.value)}
-                aria-label="Message"
+                placeholder={`Message ${room.name}. Type @ to tag`}
+                ariaLabel="Message"
               />
               <button className="btn btn-primary" type="submit" disabled={pending || !body.trim()}>
                 Send

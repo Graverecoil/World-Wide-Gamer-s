@@ -10,6 +10,7 @@ import { timeAgo } from "@/lib/format";
 import { useForum } from "@/components/forum-provider";
 import { Nameplate } from "@/components/ui";
 import { MentionText } from "@/components/mention-text";
+import { MentionField } from "@/components/mention-field";
 
 export default function ThreadPage() {
   const params = useParams<{ slug: string; threadId: string }>();
@@ -66,8 +67,8 @@ export default function ThreadPage() {
               }
             }}
           >
-            <input className="input" maxLength={80} value={threadTitle} onChange={(event) => setThreadTitle(event.target.value)} required aria-label="Thread title" />
-            <textarea className="textarea" maxLength={2000} value={threadBody} onChange={(event) => setThreadBody(event.target.value)} required aria-label="Thread post" />
+            <MentionField value={threadTitle} onChange={setThreadTitle} maxLength={80} required ariaLabel="Thread title" />
+            <MentionField value={threadBody} onChange={setThreadBody} maxLength={2000} multiline required ariaLabel="Thread post" />
             <div className="row">
               <button className="btn btn-primary btn-small" type="submit">Save</button>
               <button className="btn btn-ghost btn-small" type="button" onClick={() => setEditingThread(false)}>Cancel</button>
@@ -162,7 +163,7 @@ export default function ThreadPage() {
                   }
                 }}
               >
-                <textarea className="textarea" maxLength={2000} value={replyDraft} onChange={(event) => setReplyDraft(event.target.value)} required aria-label="Reply" />
+                <MentionField value={replyDraft} onChange={setReplyDraft} maxLength={2000} multiline required ariaLabel="Reply" />
                 <div className="row">
                   <button className="btn btn-primary btn-small" type="submit">Save</button>
                   <button className="btn btn-ghost btn-small" type="button" onClick={() => setEditingReply("")}>Cancel</button>
@@ -226,8 +227,8 @@ export default function ThreadPage() {
       >
         <h2>Reply</h2>
         {error ? <p className="alert">{error}</p> : null}
-        <p className="muted">Tag a member with @(name) to ping them.</p>
-        <textarea className="textarea" maxLength={2000} value={body} onChange={(event) => setBody(event.target.value)} required aria-label="Reply" />
+        <p className="muted">Type @ and pick a member to ping them.</p>
+        <MentionField value={body} onChange={setBody} maxLength={2000} multiline required ariaLabel="Reply" />
         <button className="btn btn-primary" type="submit" disabled={pending}>
           {pending ? "Sending…" : "Post reply"}
         </button>
