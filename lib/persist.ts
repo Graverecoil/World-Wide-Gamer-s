@@ -20,6 +20,7 @@ import type {
   VoiceSeat,
   VoiceSignal,
   Warning,
+  MentionPing,
 } from "@/lib/types";
 
 type Tx = Prisma.TransactionClient;
@@ -62,6 +63,7 @@ function empty(): DB {
     voiceNames: {},
     memberRequests: [],
     warnings: [],
+    pings: [],
     tickets: [],
     customBoards: [],
     catalogEdits: [],
@@ -90,6 +92,7 @@ export async function loadForum(tx: Tx): Promise<{ db: DB; marker: string }> {
   const voiceNames = await tx.voiceRoomName.findMany();
   const memberRequests = await tx.memberRequest.findMany({ orderBy: { createdAt: "asc" } });
   const warnings = await tx.warning.findMany({ orderBy: { createdAt: "asc" } });
+  const pings = await tx.mentionPing.findMany({ orderBy: { createdAt: "asc" } });
   const tickets = await tx.ticket.findMany({ orderBy: { createdAt: "asc" } });
   const ticketReplies = await tx.ticketReply.findMany({ orderBy: { createdAt: "asc" } });
   const customBoards = await tx.customBoard.findMany({ orderBy: { createdAt: "asc" } });
@@ -142,6 +145,7 @@ export async function loadForum(tx: Tx): Promise<{ db: DB; marker: string }> {
     rulesAcceptedAt: n(user.rulesAcceptedAt),
     resetTokenHash: user.resetTokenHash,
     resetExpires: n(user.resetExpires),
+    lastSeenAt: n(user.lastSeenAt),
   }));
   db.sessions = sessions.map((session) => ({ token: session.token, userId: session.userId, createdAt: n(session.createdAt) }));
   db.threads = threads.map((thread) => ({
@@ -244,6 +248,16 @@ export async function loadForum(tx: Tx): Promise<{ db: DB; marker: string }> {
     fromId: warning.fromId,
     createdAt: n(warning.createdAt),
     seenAt: n(warning.seenAt),
+  }));
+  db.pings = pings.map((ping) => ({
+    id: ping.id,
+    userId: ping.userId,
+    fromId: ping.fromId,
+    fromName: ping.fromName,
+    text: ping.text,
+    href: ping.href,
+    createdAt: n(ping.createdAt),
+    seenAt: n(ping.seenAt),
   }));
   db.tickets = tickets.map((ticket) => ({
     id: ticket.id,
@@ -540,6 +554,17 @@ export async function saveForum(tx: Tx, before: DB, after: DB, beforeMarker: str
   );
 
   await syncRows(
+    (before.pings ?? []).map(pingRow),
+    (after.pings ?? []).map(pingRow),
+    (row) => row.id,
+    (row) => {
+      const { id, ...data } = row;
+      return tx.mentionPing.upsert({ where: { id }, create: row, update: data });
+    },
+    (ids) => tx.mentionPing.deleteMany({ where: { id: { in: ids } } }),
+  );
+
+  await syncRows(
     before.tickets.map(ticketRow),
     after.tickets.map(ticketRow),
     (row) => row.id,
@@ -725,6 +750,19 @@ function warningRow(warning: Warning) {
     fromId: warning.fromId,
     createdAt: stamp(warning.createdAt),
     seenAt: stamp(warning.seenAt),
+  };
+}
+
+function pingRow(ping: MentionPing) {
+  return {
+    id: ping.id,
+    userId: ping.userId,
+    fromId: ping.fromId,
+    fromName: ping.fromName,
+    text: ping.text,
+    href: ping.href,
+    createdAt: stamp(ping.createdAt),
+    seenAt: stamp(ping.seenAt),
   };
 }
 

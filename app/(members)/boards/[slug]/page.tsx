@@ -84,6 +84,7 @@ export default function BoardPage() {
           Post
           <textarea className="textarea" maxLength={2000} value={body} onChange={(event) => setBody(event.target.value)} required />
         </label>
+        <p className="muted">Tag a member with @(name) to ping them.</p>
         {needsApproval ? <p className="muted">An owner, co-owner, or admin approves this before the crew can see it.</p> : null}
         <button className="btn btn-primary" type="submit" disabled={pending}>
           {pending ? "Posting…" : needsApproval ? "Send for approval" : "Post to the board"}

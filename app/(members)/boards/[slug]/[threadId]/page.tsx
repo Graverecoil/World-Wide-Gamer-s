@@ -9,6 +9,7 @@ import { canModerate, hasFullAccess } from "@/lib/types";
 import { timeAgo } from "@/lib/format";
 import { useForum } from "@/components/forum-provider";
 import { Nameplate } from "@/components/ui";
+import { MentionText } from "@/components/mention-text";
 
 export default function ThreadPage() {
   const params = useParams<{ slug: string; threadId: string }>();
@@ -73,7 +74,7 @@ export default function ThreadPage() {
             </div>
           </form>
         ) : (
-          <p className="post-body">{thread.body}</p>
+          <p className="post-body"><MentionText text={thread.body} /></p>
         )}
         {error ? <p className="alert">{error}</p> : null}
         {thread.approved === false ? <p className="muted">Waiting for an owner, a co-owner, or an admin. The crew cannot see it yet.</p> : null}
@@ -168,7 +169,7 @@ export default function ThreadPage() {
                 </div>
               </form>
             ) : (
-              <p className="post-body">{reply.body}</p>
+              <p className="post-body"><MentionText text={reply.body} /></p>
             )}
             {canModerate(user.role) || user.id === reply.authorId ? (
               <div className="row">
@@ -225,6 +226,7 @@ export default function ThreadPage() {
       >
         <h2>Reply</h2>
         {error ? <p className="alert">{error}</p> : null}
+        <p className="muted">Tag a member with @(name) to ping them.</p>
         <textarea className="textarea" maxLength={2000} value={body} onChange={(event) => setBody(event.target.value)} required aria-label="Reply" />
         <button className="btn btn-primary" type="submit" disabled={pending}>
           {pending ? "Sending…" : "Post reply"}

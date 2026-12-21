@@ -116,7 +116,7 @@ function CatalogName({
 }
 
 export default function StaffPage() {
-  const { user, members, threads, memberRequests, customBoards, catalogEdits, act } = useForum();
+  const { user, members, threads, memberRequests, customBoards, catalogEdits, onlineCount, act } = useForum();
   const [boardName, setBoardName] = useState("");
   const [boardBlurb, setBoardBlurb] = useState("");
   const [boardPlace, setBoardPlace] = useState<"board" | "floor">("board");
@@ -164,6 +164,13 @@ export default function StaffPage() {
               : "You can use staff chat. Editing, removing, and bans stay with the owner and admins."
         }
       />
+      <div className="stats">
+        <div className="stat">
+          <b>{onlineCount}</b>
+          <span>{onlineCount === 1 ? "member online" : "members online"}</span>
+        </div>
+      </div>
+      <p className="muted">Online means the member has been active on the site in the last two minutes.</p>
       {hasDemo ? (
         <p className="alert">
           Demo accounts are still in this local database. Do not copy this data folder to Netlify. The live database starts empty, and the first page creates your Site Creator account.

@@ -3,7 +3,8 @@ import { EMPTY_CHANNELS } from "@/lib/channels";
 import { assertProductionConfig } from "@/lib/runtime-config";
 import { withForum } from "@/lib/persist";
 import { nameColorValue, VOICE_ROOMS } from "@/lib/constants";
-import { canModerate, canStaffChat, hasFullAccess, type CatalogEdit, type ChatMessage, type ClientState, type CustomBoard, type DB, type Role, type StreamChannels, type Thread, type Ticket, type User, type Warning } from "@/lib/types";
+import { isOnline } from "@/lib/presence";
+import { canModerate, canStaffChat, hasFullAccess, isStaff, type CatalogEdit, type ChatMessage, type ClientState, type CustomBoard, type DB, type MentionPing, type Role, type StreamChannels, type Thread, type Ticket, type User, type Warning } from "@/lib/types";
 import { knownCatalogKey } from "@/lib/catalog";
 
 const SCRYPT = { N: 16384, r: 8, p: 1 } as const;
@@ -28,6 +29,28 @@ export function verifyPassword(password: string, stored: string) {
 }
 
 export const DUMMY_HASH = hashPassword("wwg-dummy-password");
+
+function normalizePings(raw: unknown): MentionPing[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const ping = item as Partial<MentionPing>;
+    if (typeof ping.id !== "string" || typeof ping.userId !== "string" || typeof ping.text !== "string" || typeof ping.href !== "string") return [];
+    if (!ping.href.startsWith("/chat/") && !ping.href.startsWith("/boards/")) return [];
+    return [
+      {
+        id: ping.id,
+        userId: ping.userId,
+        fromId: typeof ping.fromId === "string" ? ping.fromId : "",
+        fromName: typeof ping.fromName === "string" ? ping.fromName.slice(0, 16) : "",
+        text: ping.text.slice(0, 160),
+        href: ping.href.slice(0, 120),
+        createdAt: typeof ping.createdAt === "number" ? ping.createdAt : Date.now(),
+        seenAt: typeof ping.seenAt === "number" ? ping.seenAt : 0,
+      },
+    ];
+  });
+}
 
 function normalizeWarnings(raw: unknown): Warning[] {
   if (!Array.isArray(raw)) return [];
@@ -141,6 +164,7 @@ function normalize(raw: Partial<DB>): DB {
       nameColor2: nameColorValue(user.nameColor2),
       nameAnimate: user.nameAnimate === true,
       rulesAcceptedAt: user.rulesAcceptedAt === 0 ? 0 : typeof user.rulesAcceptedAt === "number" && user.rulesAcceptedAt > 0 ? user.rulesAcceptedAt : user.joinedAt || Date.now(),
+      lastSeenAt: typeof user.lastSeenAt === "number" ? user.lastSeenAt : 0,
       channels: {
         twitch: user.channels?.twitch ?? "",
         kick: user.channels?.kick ?? "",
@@ -162,6 +186,7 @@ function normalize(raw: Partial<DB>): DB {
     voiceNames: normalizeVoiceNames(raw.voiceNames),
     memberRequests: raw.memberRequests ?? [],
     warnings: normalizeWarnings(raw.warnings),
+    pings: normalizePings(raw.pings),
     tickets: normalizeTickets(raw.tickets),
     customBoards: normalizeCustomBoards(raw.customBoards),
     catalogEdits: normalizeCatalog(raw.catalogEdits),
@@ -284,9 +309,11 @@ export function emptyState(): ClientState {
     livePings: [],
     memberRequests: [],
     warnings: [],
+    pings: [],
     tickets: [],
     customBoards: [],
     catalogEdits: [],
+    onlineCount: 0,
   };
 }
 
@@ -340,8 +367,10 @@ export function serialize(db: DB, userId: string): ClientState {
     livePings: open ? db.livePings : [],
     memberRequests: open && (hasFullAccess(me.role) || me.role === "admin") ? db.memberRequests : [],
     warnings: open ? db.warnings.filter((warning) => warning.userId === me.id && !warning.seenAt) : [],
+    pings: open ? db.pings.filter((ping) => ping.userId === me.id && !ping.seenAt).slice(-12) : [],
     tickets: !open ? [] : canModerate(me.role) ? db.tickets : db.tickets.filter((ticket) => ticket.authorId === me.id),
     customBoards: open ? db.customBoards : [],
     catalogEdits: open ? db.catalogEdits : [],
+    onlineCount: open && isStaff(me.role) ? db.users.filter((member) => member.banned !== true && isOnline(member.lastSeenAt)).length : 0,
   };
 }

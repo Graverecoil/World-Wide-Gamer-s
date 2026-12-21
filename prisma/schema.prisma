@@ -47,6 +47,7 @@ model User {
   rulesAcceptedAt BigInt   @default(0) @map("rules_accepted_at")
   resetTokenHash  String   @default("") @map("reset_token_hash")
   resetExpires    BigInt   @default(0) @map("reset_expires")
+  lastSeenAt      BigInt   @default(0) @map("last_seen_at")
 
   @@map("users")
 }
@@ -300,4 +301,18 @@ model AuthLimit {
   resetAt BigInt @map("reset_at")
 
   @@map("auth_limits")
+}
+
+model MentionPing {
+  id        String @id
+  userId    String @map("user_id")
+  fromId    String @map("from_id")
+  fromName  String @map("from_name")
+  text      String
+  href      String
+  createdAt BigInt @map("created_at")
+  seenAt    BigInt @default(0) @map("seen_at")
+
+  @@index([userId])
+  @@map("mention_pings")
 }

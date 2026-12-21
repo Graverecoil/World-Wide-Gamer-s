@@ -1,6 +1,7 @@
 import { randomBytes } from "crypto";
 import { DUMMY_HASH, serialize, updateDb, verifyPassword } from "@/lib/db";
 import { clientKey, crossSite, loginLimited, noteLoginFailure, noteLoginSuccess } from "@/lib/guard";
+import { touchPresence } from "@/lib/presence";
 import { sessionLive, withSession } from "@/lib/session";
 
 export const runtime = "nodejs";
@@ -37,5 +38,12 @@ export async function POST(request: Request) {
     return Response.json({ error: result.error }, { status: 401 });
   }
   await noteLoginSuccess(key, ip);
+  if (result.payload.user) {
+    try {
+      await touchPresence(result.payload.user.id);
+    } catch {
+      // A missed heartbeat must not block sign-in.
+    }
+  }
   return withSession(result.payload, result.token);
 }

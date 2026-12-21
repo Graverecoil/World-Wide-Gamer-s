@@ -16,9 +16,11 @@ const EMPTY: ClientState = {
   livePings: [],
   memberRequests: [],
   warnings: [],
+  pings: [],
   tickets: [],
   customBoards: [],
   catalogEdits: [],
+  onlineCount: 0,
 };
 
 type ForumValue = ClientState & {
@@ -52,9 +54,11 @@ function pick(data: (Partial<ClientState> & { flash?: string }) | null): ClientS
     livePings: data?.livePings ?? [],
     memberRequests: data?.memberRequests ?? [],
     warnings: data?.warnings ?? [],
+    pings: data?.pings ?? [],
     tickets: data?.tickets ?? [],
     customBoards: data?.customBoards ?? [],
     catalogEdits: data?.catalogEdits ?? [],
+    onlineCount: data?.onlineCount ?? 0,
   };
 }
 
@@ -133,8 +137,9 @@ export function ForumProvider({ children }: { children: React.ReactNode }) {
       const data = (await response.json()) as Partial<ClientState> & { error?: string };
       if (!response.ok) throw new Error(data.error || "Login failed");
       apply(data);
+      await refresh();
     },
-    [apply],
+    [apply, refresh],
   );
 
   const signup = useCallback(
@@ -152,8 +157,9 @@ export function ForumProvider({ children }: { children: React.ReactNode }) {
       const data = (await response.json()) as Partial<ClientState> & { error?: string; flash?: string };
       if (!response.ok) throw new Error(data.error || "Could not create the account");
       apply(data);
+      await refresh();
     },
-    [apply],
+    [apply, refresh],
   );
 
   const logout = useCallback(async () => {

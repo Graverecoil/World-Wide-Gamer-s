@@ -3,6 +3,7 @@ import { readChannels } from "@/lib/channels";
 import { POINTS } from "@/lib/constants";
 import { hashPassword, nid, serialize, updateDb } from "@/lib/db";
 import { clientKey, crossSite, signupLimited } from "@/lib/guard";
+import { touchPresence } from "@/lib/presence";
 import { withSession } from "@/lib/session";
 import type { User } from "@/lib/types";
 import { EMAIL, USERNAME } from "@/lib/validate";
@@ -71,5 +72,12 @@ export async function POST(request: Request) {
   });
 
   if ("error" in result) return Response.json({ error: result.error }, { status: 400 });
+  if (result.payload.user) {
+    try {
+      await touchPresence(result.payload.user.id);
+    } catch {
+      // A missed heartbeat must not block signup.
+    }
+  }
   return withSession(result.payload, result.token);
 }

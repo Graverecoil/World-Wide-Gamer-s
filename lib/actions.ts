@@ -8,6 +8,7 @@ import { clipPostError, normalizeClipInput } from "@/lib/clip-media";
 import { isHidden, knownCatalogKey } from "@/lib/catalog";
 import { MANUAL_LIVE_MS, platformFromLive } from "@/lib/format";
 import { clean, cleanBlock, EMAIL, parseImage, safeHttpUrl, USERNAME } from "@/lib/validate";
+import { mentionDenied, pingBoard, pingChat } from "@/lib/mentions";
 
 const DAY = 86400_000;
 
@@ -44,6 +45,7 @@ function applyMemberAction(db: DB, kind: "ban" | "remove" | "unban", targetId: s
   db.voice = db.voice.filter((seat) => seat.userId !== target.id);
   db.memberRequests = db.memberRequests.filter((request) => request.targetId !== target.id && request.fromId !== target.id);
   db.warnings = db.warnings.filter((warning) => warning.userId !== target.id);
+  db.pings = db.pings.filter((ping) => ping.userId !== target.id && ping.fromId !== target.id);
   db.users = db.users.filter((member) => member.id !== target.id);
   return { flash: `${target.username} has been removed.` };
 }
@@ -107,6 +109,8 @@ export function applyAction(db: DB, user: User, type: string, payload: Record<st
       const body = cleanBlock(payload.body, 2000);
       if (title.length < 4) return fail("Give the thread a title.");
       if (body.length < 4) return fail("Write something for the board.");
+      const denied = mentionDenied(user, `${title} ${body}`);
+      if (denied) return fail(denied, 403);
       const recent = db.threads.filter((thread) => thread.authorId === user.id && thread.createdAt > Date.now() - DAY);
       if (recent.length >= 20) return fail("That is enough threads for today.");
       const thread = {
@@ -121,7 +125,10 @@ export function applyAction(db: DB, user: User, type: string, payload: Record<st
         replies: [],
       };
       db.threads.push(thread);
-      if (thread.approved) user.points += POINTS.thread;
+      if (thread.approved) {
+        user.points += POINTS.thread;
+        pingBoard(db, user, board, thread.id, `${title} ${body}`);
+      }
       const penalty = applySwear(user, title, body);
       if (thread.approved) return ok(db, user.id, `Thread posted. +${POINTS.thread} points.${penalty}`, thread.id);
       return ok(db, user.id, `Sent for approval. It stays hidden until an owner, a co-owner, or an admin accepts it.${penalty}`, thread.id);
@@ -133,7 +140,10 @@ export function applyAction(db: DB, user: User, type: string, payload: Record<st
       if (thread.approved) return ok(db, user.id, "That thread is already up.");
       thread.approved = true;
       const author = db.users.find((member) => member.id === thread.authorId);
-      if (author) author.points += POINTS.thread;
+      if (author) {
+        author.points += POINTS.thread;
+        pingBoard(db, author, thread.board, thread.id, `${thread.title} ${thread.body}`);
+      }
       return ok(db, user.id, "Thread approved.");
     }
     case "reply": {
@@ -142,6 +152,8 @@ export function applyAction(db: DB, user: User, type: string, payload: Record<st
       if (!thread.approved && !hasFullAccess(user.role)) return fail("Replies open after this thread is approved.", 403);
       const body = cleanBlock(payload.body, 2000);
       if (body.length < 2) return fail("Write a reply.");
+      const denied = mentionDenied(user, body);
+      if (denied) return fail(denied, 403);
       const recent = db.threads.reduce(
         (count, item) => count + item.replies.filter((reply) => reply.authorId === user.id && reply.createdAt > Date.now() - DAY).length,
         0,
@@ -150,6 +162,7 @@ export function applyAction(db: DB, user: User, type: string, payload: Record<st
       const reply = { id: nid("r"), authorId: user.id, body, createdAt: Date.now() };
       thread.replies.push(reply);
       user.points += POINTS.reply;
+      pingBoard(db, user, thread.board, thread.id, body);
       return ok(db, user.id, `Reply posted. +${POINTS.reply} points.${applySwear(user, body)}`);
     }
     case "editThread": {
@@ -212,9 +225,12 @@ export function applyAction(db: DB, user: User, type: string, payload: Record<st
       }
       const body = cleanBlock(payload.body, 400);
       if (!body) return fail("Write a message.");
+      const denied = mentionDenied(user, body);
+      if (denied) return fail(denied, 403);
       const recentMessages = db.messages.filter((message) => message.authorId === user.id && message.createdAt > Date.now() - 10 * 60_000);
       if (recentMessages.length >= 40) return fail("Slow down a little.");
       db.messages.push({ id: nid("m"), room: room.slug, authorId: user.id, body, createdAt: Date.now() });
+      pingChat(db, user, room.slug, body);
       const today = dayKey();
       if (user.chatDay !== today) {
         user.chatDay = today;
@@ -663,6 +679,12 @@ export function applyAction(db: DB, user: User, type: string, payload: Record<st
       if (!warning || warning.userId !== user.id) return fail("That warning is gone.");
       warning.seenAt = Date.now();
       return ok(db, user.id, "Warning noted.");
+    }
+    case "dismissPing": {
+      const ping = db.pings.find((item) => item.id === clean(payload.id, 40));
+      if (!ping || ping.userId !== user.id) return fail("That ping is gone.");
+      ping.seenAt = Date.now();
+      return ok(db, user.id, "Ping noted.");
     }
     case "setStreamer": {
       if (!hasFullAccess(user.role)) return fail("Only the site creator, an owner, or a co-owner can change the streamer tag.", 403);

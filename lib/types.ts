@@ -63,6 +63,7 @@ export type User = {
   rulesAcceptedAt?: number;
   resetTokenHash?: string;
   resetExpires?: number;
+  lastSeenAt?: number;
 };
 
 export type PublicUser = {
@@ -251,6 +252,17 @@ export type Warning = {
   seenAt: number;
 };
 
+export type MentionPing = {
+  id: string;
+  userId: string;
+  fromId: string;
+  fromName: string;
+  text: string;
+  href: string;
+  createdAt: number;
+  seenAt: number;
+};
+
 export type DB = {
   version: number;
   users: User[];
@@ -268,6 +280,7 @@ export type DB = {
   voiceNames: Record<string, string>;
   memberRequests: MemberRequest[];
   warnings: Warning[];
+  pings: MentionPing[];
   tickets: Ticket[];
   customBoards: CustomBoard[];
   catalogEdits: CatalogEdit[];
@@ -287,7 +300,9 @@ export type ClientState = {
   livePings: LivePing[];
   memberRequests: MemberRequest[];
   warnings: Warning[];
+  pings: MentionPing[];
   tickets: Ticket[];
   customBoards: CustomBoard[];
   catalogEdits: CatalogEdit[];
+  onlineCount: number;
 };

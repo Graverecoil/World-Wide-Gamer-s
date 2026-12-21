@@ -617,6 +617,8 @@ h1 .has-name-animate,
 .check { display: flex; gap: 10px; align-items: flex-start; text-transform: none; letter-spacing: 0; font-family: var(--font-body), sans-serif; color: var(--ink); }
 .alert, .flash { margin: 0; padding: 10px 12px; border-radius: 12px; }
 .warning-note { margin: 0 0 16px; border-color: rgba(255, 36, 72, 0.45); }
+.ping-note { margin: 0 0 16px; border-color: rgba(26, 155, 255, 0.45); }
+.mention { color: #8fd0ff; font-weight: 700; }
 .alert { background: rgba(255, 36, 72, 0.12); border: 1px solid rgba(255, 36, 72, 0.45); color: #ffd5dd; }
 .alert-inline { color: #ffb3c0; }
 .flash { background: linear-gradient(90deg, rgba(26, 155, 255, 0.16), rgba(255, 36, 72, 0.16)); border: 1px solid rgba(180, 210, 255, 0.28); }

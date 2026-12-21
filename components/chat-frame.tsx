@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { roomBySlug, ROOMS } from "@/lib/constants";
-import { canModerate, canStaffChat, hasFullAccess, type ChatMessage } from "@/lib/types";
+import { canModerate, canStaffChat, hasFullAccess, type ChatMessage, type MentionPing } from "@/lib/types";
 import { timeAgo } from "@/lib/format";
 import { useForum } from "@/components/forum-provider";
 import { Nameplate } from "@/components/ui";
+import { MentionText } from "@/components/mention-text";
 
 export function ChatFrame({ active }: { active?: string }) {
-  const { user, messages, act, refresh } = useForum();
+  const { user, messages, pings, act, refresh } = useForum();
   const room = active ? roomBySlug(active) : null;
   const [body, setBody] = useState("");
   const [error, setError] = useState("");
@@ -43,10 +44,11 @@ export function ChatFrame({ active }: { active?: string }) {
       try {
         const response = await fetch(`/api/chat?room=${encodeURIComponent(room.slug)}`, { cache: "no-store" });
         if (!response.ok) return;
-        const data = (await response.json()) as { messages?: ChatMessage[] };
+        const data = (await response.json()) as { messages?: ChatMessage[]; pings?: MentionPing[] };
         if (cancel || !Array.isArray(data.messages)) return;
         setFresh(data.messages);
         setOptimistic((current) => current.filter((item) => !data.messages?.some((message) => message.authorId === item.authorId && message.body === item.body)));
+        if (Array.isArray(data.pings) && data.pings.some((ping) => !pings.some((item) => item.id === ping.id))) void refresh();
       } catch {
         // Keep the messages already on screen.
       } finally {
@@ -59,7 +61,7 @@ export function ChatFrame({ active }: { active?: string }) {
       cancel = true;
       window.clearInterval(timer);
     };
-  }, [room, locked]);
+  }, [room, locked, pings, refresh]);
 
   useEffect(() => {
     const el = scroller.current;
@@ -162,7 +164,7 @@ export function ChatFrame({ active }: { active?: string }) {
                       ) : null}
                     </div>
                   </div>
-                  <p className="post-body">{message.body}</p>
+                  <p className="post-body"><MentionText text={message.body} /></p>
                 </article>
               ))}
             </div>
@@ -209,7 +211,7 @@ export function ChatFrame({ active }: { active?: string }) {
                 className="input"
                 value={body}
                 maxLength={400}
-                placeholder={`Message ${room.name}`}
+                placeholder={`Message ${room.name}. Tag with @(name)`}
                 onChange={(event) => setBody(event.target.value)}
                 aria-label="Message"
               />

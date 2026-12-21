@@ -9,8 +9,12 @@ import { useForum } from "@/components/forum-provider";
 import { RankTags, nameColorAttrs } from "@/components/ui";
 import { isStaff } from "@/lib/types";
 
+function pingHref(href: string) {
+  return href.startsWith("/chat/") || href.startsWith("/boards/") ? href : "/lounge";
+}
+
 export function Shell({ children }: { children: React.ReactNode }) {
-  const { user, flash, warnings, act, logout, customBoards, catalogEdits } = useForum();
+  const { user, flash, warnings, pings, act, logout, customBoards, catalogEdits } = useForum();
   const path = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -244,6 +248,20 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <button type="button" className="btn btn-primary btn-small" onClick={() => void act("dismissWarning", { id: warning.id })}>
               I understand
             </button>
+          </section>
+        ))}
+        {pings.map((ping) => (
+          <section key={ping.id} className="panel panel-pad stack ping-note" role="status">
+            <p className="kicker">You were tagged</p>
+            <p>{ping.text}</p>
+            <div className="row">
+              <Link href={pingHref(ping.href)} className="btn btn-primary btn-small">
+                Open
+              </Link>
+              <button type="button" className="btn btn-ghost btn-small" onClick={() => void act("dismissPing", { id: ping.id })}>
+                Dismiss
+              </button>
+            </div>
           </section>
         ))}
         {children}

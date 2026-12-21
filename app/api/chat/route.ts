@@ -63,7 +63,24 @@ export async function GET(request: Request) {
     orderBy: { createdAt: "desc" },
     take: 80,
   });
-  return Response.json({ messages: rows.reverse().map(publicMessage) });
+  const pings = await prisma.mentionPing.findMany({
+    where: { userId: user.id, seenAt: BigInt(0) },
+    orderBy: { createdAt: "asc" },
+    take: 12,
+  });
+  return Response.json({
+    messages: rows.reverse().map(publicMessage),
+    pings: pings.map((ping) => ({
+      id: ping.id,
+      userId: ping.userId,
+      fromId: ping.fromId,
+      fromName: ping.fromName,
+      text: ping.text,
+      href: ping.href,
+      createdAt: Number(ping.createdAt),
+      seenAt: Number(ping.seenAt),
+    })),
+  });
 }
 
 export async function POST(request: Request) {

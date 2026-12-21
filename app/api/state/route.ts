@@ -1,5 +1,6 @@
 import { emptyState, readDb, serialize, updateDb } from "@/lib/db";
 import { ensureLiveWatch } from "@/lib/live";
+import { touchPresence } from "@/lib/presence";
 import { sessionToken, userForToken, withoutSession } from "@/lib/session";
 import type { User } from "@/lib/types";
 
@@ -24,6 +25,13 @@ export async function GET() {
       return { ok: true };
     });
     return withoutSession(emptyState());
+  }
+  const seenAt = Date.now();
+  user.lastSeenAt = seenAt;
+  try {
+    await touchPresence(user.id, seenAt);
+  } catch {
+    // Presence is a light extra. A missed heartbeat must not sign the member out.
   }
   return Response.json(serialize(db, user.id));
 }
